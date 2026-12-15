@@ -1,0 +1,279 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090d16">
+<title>APK Maker</title>
+
+<style>
+:root{
+  --bg:#090d16;
+  --panel:#121a29;
+  --panel2:#1a2639;
+  --red:#ed2638;
+  --text:#f5f7fb;
+  --muted:#9ba8ba;
+  --line:#29364b;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font-family:Arial,sans-serif;
+}
+header{
+  height:65px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:0 20px;
+  border-bottom:1px solid var(--line);
+  background:#0d1320;
+  position:sticky;
+  top:0;
+  z-index:5;
+}
+.logo{font-size:21px;font-weight:bold}
+.logo span{color:var(--red)}
+.menu{color:var(--muted)}
+main{max-width:1050px;margin:auto;padding:25px 16px}
+h1{font-size:27px;margin-bottom:8px}
+p{color:var(--muted);line-height:1.5}
+.section-title{margin:30px 0 15px;font-size:18px}
+.grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+  gap:15px;
+}
+.card{
+  background:var(--panel);
+  border:1px solid var(--line);
+  padding:20px;
+  border-radius:15px;
+}
+.card .emoji{font-size:32px}
+.card h3{margin:13px 0 8px}
+.card p{font-size:13px;min-height:55px}
+button{
+  border:0;
+  border-radius:9px;
+  padding:12px 16px;
+  background:var(--red);
+  color:white;
+  font-weight:bold;
+  cursor:pointer;
+}
+button.secondary{
+  background:var(--panel2);
+  border:1px solid var(--line);
+}
+.card button{width:100%;margin-top:10px}
+.panel{
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:15px;
+  padding:20px;
+  margin-top:15px;
+}
+input,textarea,select{
+  width:100%;
+  background:#090f1b;
+  border:1px solid var(--line);
+  color:white;
+  border-radius:9px;
+  padding:13px;
+  margin:7px 0 15px;
+  font:inherit;
+}
+textarea{
+  min-height:190px;
+  resize:vertical;
+  font-family:monospace;
+  font-size:13px;
+}
+label{font-size:13px;color:var(--muted)}
+.hidden{display:none}
+.status{
+  background:#172536;
+  color:#a9c8ff;
+  padding:12px;
+  border-radius:9px;
+  font-size:13px;
+  margin-top:12px;
+}
+footer{
+  text-align:center;
+  color:var(--muted);
+  padding:35px 10px;
+  font-size:12px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="logo">APK <span>MAKER</span></div>
+  <div class="menu">v1.0</div>
+</header>
+
+<main>
+
+<section id="inicio">
+  <h1>Crear aplicaciones Android</h1>
+  <p>Tu plataforma para diseñar, personalizar y generar aplicaciones APK.</p>
+
+  <div class="section-title">¿Qué querés crear?</div>
+
+  <div class="grid">
+
+    <div class="card">
+      <div class="emoji">🌐</div>
+      <h3>APK desde URL</h3>
+      <p>Convertí tu página web en una aplicación Android personalizada.</p>
+      <button onclick="abrir('url')">Crear aplicación</button>
+    </div>
+
+    <div class="card">
+      <div class="emoji">📱</div>
+      <h3>Launcher HOME</h3>
+      <p>Diseñá un launcher nativo para celulares y tablets Android.</p>
+      <button onclick="abrir('mobile')">Crear launcher</button>
+    </div>
+
+    <div class="card">
+      <div class="emoji">📺</div>
+      <h3>Launcher Android TV</h3>
+      <p>Diseñá una pantalla de inicio para TV Box y televisores Android.</p>
+      <button onclick="abrir('tv')">Crear launcher TV</button>
+    </div>
+
+  </div>
+
+  <div class="section-title">Herramientas</div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="emoji">💻</div>
+      <h3>Editor de códigos</h3>
+      <p>Prepará y editá los códigos de tus proyectos.</p>
+      <button class="secondary" onclick="abrir('editor')">Abrir editor</button>
+    </div>
+  </div>
+</section>
+
+<section id="url" class="hidden">
+  <button class="secondary" onclick="volver()">← Volver</button>
+  <h2>Crear APK desde URL</h2>
+  <div class="panel">
+    <label>Nombre de la aplicación</label>
+    <input id="urlName" placeholder="Mi aplicación">
+
+    <label>Dirección de la página web</label>
+    <input id="urlAddress" placeholder="https://ejemplo.com">
+
+    <label>Identificador Android (package)</label>
+    <input id="urlPackage" placeholder="com.ejemplo.app">
+
+    <button onclick="preparar('url')">Preparar proyecto</button>
+    <div id="urlStatus" class="status hidden"></div>
+  </div>
+</section>
+
+<section id="mobile" class="hidden">
+  <button class="secondary" onclick="volver()">← Volver</button>
+  <h2>Launcher HOME</h2>
+  <div class="panel">
+    <label>Nombre del launcher</label>
+    <input id="mobileName" placeholder="Mi Launcher">
+
+    <label>Identificador Android</label>
+    <input id="mobilePackage" placeholder="com.ejemplo.launcher">
+
+    <label>Color principal</label>
+    <input id="mobileColor" type="color" value="#ed2638">
+
+    <button onclick="preparar('mobile')">Preparar launcher</button>
+    <div id="mobileStatus" class="status hidden"></div>
+  </div>
+</section>
+
+<section id="tv" class="hidden">
+  <button class="secondary" onclick="volver()">← Volver</button>
+  <h2>Launcher Android TV</h2>
+  <div class="panel">
+    <label>Nombre del launcher</label>
+    <input id="tvName" placeholder="Mi TV Launcher">
+
+    <label>Identificador Android</label>
+    <input id="tvPackage" placeholder="com.ejemplo.tvlauncher">
+
+    <label>Color principal</label>
+    <input id="tvColor" type="color" value="#ed2638">
+
+    <button onclick="preparar('tv')">Preparar launcher TV</button>
+    <div id="tvStatus" class="status hidden"></div>
+  </div>
+</section>
+
+<section id="editor" class="hidden">
+  <button class="secondary" onclick="volver()">← Volver</button>
+  <h2>Editor de códigos</h2>
+  <div class="panel">
+    <label>Nombre del archivo</label>
+    <input id="fileName" value="index.html">
+
+    <label>Código HTML / CSS / JavaScript</label>
+    <textarea id="code" placeholder="Escribí o pegá tu código aquí..."></textarea>
+
+    <button onclick="guardarLocal()">Guardar borrador</button>
+    <button class="secondary" onclick="descargarCodigo()">Descargar archivo</button>
+    <div id="editorStatus" class="status hidden"></div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  APK MAKER · Tu próximo proyecto Android comienza aquí.
+</footer>
+
+<script>
+function abrir(id){
+  document.querySelectorAll('main section').forEach(s=>s.classList.add('hidden'));
+  document.getElementById(id).classList.remove('hidden');
+  window.scrollTo(0,0);
+}
+function volver(){
+  abrir('inicio');
+}
+function preparar(tipo){
+  const status=document.getElementById(tipo+'Status');
+  status.classList.remove('hidden');
+  status.textContent=
+    'Configuración preparada. El servicio de compilación APK todavía debe conectarse.';
+}
+function guardarLocal(){
+  localStorage.setItem('apkMakerDraft',document.getElementById('code').value);
+  const s=document.getElementById('editorStatus');
+  s.classList.remove('hidden');
+  s.textContent='Borrador guardado en este dispositivo.';
+}
+function descargarCodigo(){
+  const name=document.getElementById('fileName').value.trim()||'codigo.html';
+  const blob=new Blob([document.getElementById('code').value],{type:'text/plain'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+document.getElementById('code').value=
+  localStorage.getItem('apkMakerDraft')||'';
+</script>
+
+</body>
+</html>

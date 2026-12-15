@@ -1,0 +1,6 @@
+
+name = "apk-maker-api"
+main = "index.js"
+compatibility_date = "2026-12-15"
+
+workers_dev = true

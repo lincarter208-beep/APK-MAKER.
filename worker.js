@@ -1,4 +1,3 @@
-
 export default {
   async fetch(request, env) {
     const cors = {
@@ -26,8 +25,9 @@ export default {
       return json({
         success: true,
         project: "APK-MAKER",
-        version: "4.0",
-        message: "Backend funcionando correctamente."
+        version: "4.1",
+        message: "Backend funcionando correctamente.",
+        supported_types: ["url", "mobile", "tv", "html"]
       });
     }
 
@@ -45,7 +45,7 @@ export default {
       const packageName = String(data.package || "").trim();
       const requestedType = String(data.type || "url").toLowerCase();
 
-      if (!["url", "mobile", "tv"].includes(requestedType)) {
+      if (!["url", "mobile", "tv", "html"].includes(requestedType)) {
         return json({
           success: false,
           error: "Tipo de aplicación inválido."
@@ -72,7 +72,9 @@ export default {
         if (!launcherHtml.trim()) {
           return json({
             success: false,
-            error: "Falta el código HTML del launcher."
+            error: appType === "html"
+              ? "Falta el código HTML de la aplicación."
+              : "Falta el código HTML del launcher."
           }, 400);
         }
 
@@ -100,7 +102,7 @@ export default {
 
       const limpiarImagen = (value) => {
         return value
-          .replace(/^data:image\/png;base64,/i, "")
+          .replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/i, "")
           .replace(/\s/g, "");
       };
 
@@ -168,11 +170,16 @@ export default {
         }, githubResponse.status);
       }
 
+      const messages = {
+        url: "Compilación de la aplicación desde URL iniciada.",
+        mobile: "Compilación del launcher móvil iniciada.",
+        tv: "Compilación del launcher Android TV iniciada.",
+        html: "Compilación de la aplicación HTML iniciada."
+      };
+
       return json({
         success: true,
-        message: appType === "url"
-          ? "Compilación de la aplicación iniciada."
-          : "Compilación del launcher iniciada.",
+        message: messages[appType],
         type: appType,
         actions: "https://github.com/lincarter208-beep/APK-MAKER./actions"
       }, 202);

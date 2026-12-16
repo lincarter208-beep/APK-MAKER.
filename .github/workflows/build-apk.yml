@@ -113,26 +113,70 @@ jobs:
 
             echo "Launcher preparado."
           fi
-
+      
       - name: Preparar icono personalizado
         shell: bash
         env:
           ICON_BASE64: ${{ inputs.icon_base64 }}
         run: |
-          if [ -n "$ICON_BASE64" ]; then
-            mkdir -p app/src/main/res/drawable
+          python -m pip install Pillow
 
-            printf '%s' "$ICON_BASE64" \
-              | base64 --decode \
-              > app/src/main/res/drawable/ic_launcher.png
+          python - <<'PY'
+          import os
+          import base64
+          import io
+          from PIL import Image, ImageDraw
 
-            python - <<'PY'
-          p = "app/src/main/res/drawable/ic_launcher.png"
-          with open(p, "rb") as f:
-              if f.read(8) != b"\x89PNG\r\n\x1a\n":
-                  raise SystemExit("El icono no es un PNG válido.")
+          icon = os.environ.get("ICON_BASE64", "").strip()
+
+          if icon:
+              if "," in icon and icon.startswith("data:image"):
+                  icon = icon.split(",", 1)[1]
+
+              try:
+                  image_data = base64.b64decode(icon)
+                  img = Image.open(io.BytesIO(image_data)).convert("RGBA")
+              except Exception as e:
+                  raise SystemExit("No se pudo leer el icono PNG: " + str(e))
+
+          else:
+              print("No se seleccionó icono. Creando icono predeterminado.")
+              img = Image.new("RGBA", (512, 512), "#080a10")
+              draw = ImageDraw.Draw(img)
+              draw.rounded_rectangle(
+                  (40, 40, 472, 472),
+                  radius=100,
+                  fill="#ed2638"
+              )
+
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192
+          }
+
+          # Recortar al centro para obtener un icono cuadrado.
+          width, height = img.size
+          side = min(width, height)
+          left = (width - side) // 2
+          top = (height - side) // 2
+          img = img.crop((left, top, left + side, top + side))
+
+          for folder, size in sizes.items():
+              path = f"app/src/main/res/{folder}"
+              os.makedirs(path, exist_ok=True)
+
+              resized = img.resize(
+                  (size, size),
+                  Image.Resampling.LANCZOS
+              )
+
+              resized.save(f"{path}/ic_launcher.png", "PNG")
+
+          print("Iconos Android generados correctamente.")
           PY
-          fi
 
       - name: Configurar Java
         uses: actions/setup-java@v4

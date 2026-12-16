@@ -135,8 +135,6 @@ a{color:#ff7885}
 
 <main>
 
-<!-- INICIO -->
-
 <section id="inicio">
   <h1>Crear aplicaciones Android</h1>
   <p>Tu plataforma para diseñar, personalizar y generar aplicaciones APK.</p>
@@ -191,12 +189,7 @@ a{color:#ff7885}
   </div>
 </section>
 
-<!-- ICONO COMPARTIDO -->
-
-<div id="iconPickerTemplate" class="hidden">
-</div>
-
-<!-- APK DESDE URL -->
+<div id="iconPickerTemplate" class="hidden"></div>
 
 <section id="url" class="hidden">
   <button class="secondary" onclick="volver()">← Volver</button>
@@ -219,8 +212,6 @@ a{color:#ff7885}
     <div id="urlStatus" class="status hidden"></div>
   </div>
 </section>
-
-<!-- LAUNCHER HOME -->
 
 <section id="mobile" class="hidden">
   <button class="secondary" onclick="volver()">← Volver</button>
@@ -269,8 +260,6 @@ a{color:#ff7885}
   </div>
 </section>
 
-<!-- LAUNCHER TV -->
-
 <section id="tv" class="hidden">
   <button class="secondary" onclick="volver()">← Volver</button>
   <h2>Launcher Android TV</h2>
@@ -317,8 +306,6 @@ a{color:#ff7885}
     <div id="tvStatus" class="status hidden"></div>
   </div>
 </section>
-
-<!-- NUEVA APLICACION HTML -->
 
 <section id="html" class="hidden">
   <button class="secondary" onclick="volver()">← Volver</button>
@@ -383,8 +370,6 @@ a{color:#ff7885}
   </div>
 </section>
 
-<!-- EDITOR INDEPENDIENTE -->
-
 <section id="editor" class="hidden">
   <button class="secondary" onclick="volver()">← Volver</button>
   <h2>Editor de códigos</h2>
@@ -412,8 +397,17 @@ a{color:#ff7885}
 <script>
 const API_URL = "https://apk-maker.lincarter208.workers.dev";
 
-let iconBase64 = "";
-let iconObjectUrl = "";
+/* ICONOS INDEPENDIENTES */
+
+const iconosGuardados = {
+  urlIconArea: "",
+  htmlIconArea: ""
+};
+
+const iconObjectUrls = {
+  urlIconArea: "",
+  htmlIconArea: ""
+};
 
 const fondos = {
   mobile: "",
@@ -425,7 +419,34 @@ const fondoURLs = {
   tv: ""
 };
 
-/* ICONO COMPARTIDO */
+/* GUARDADO DEL ICONO URL */
+
+function guardarIconoURL(){
+
+ try{
+  localStorage.setItem(
+   "apkMakerURLIcon",
+   iconosGuardados.urlIconArea||""
+  );
+ }catch(error){
+  console.warn("No se pudo guardar el icono URL.",error);
+ }
+}
+
+function recuperarIconoURL(){
+
+ try{
+  const icono=localStorage.getItem("apkMakerURLIcon")||"";
+
+  if(icono){
+   iconosGuardados.urlIconArea=icono;
+   mostrarIcono("urlIconArea",icono,"Icono recuperado");
+  }
+ }catch(error){
+  console.warn("No se pudo recuperar el icono URL.",error);
+ }
+
+/* SELECTOR COMPARTIDO */
 
 function crearSelectorIcono(containerId){
 
@@ -461,6 +482,34 @@ function crearSelectorIcono(containerId){
  );
 }
 
+function mostrarIcono(id,base64,nombre){
+
+ const preview=document.getElementById(id+"Preview");
+ const placeholder=document.getElementById(id+"Placeholder");
+
+ if(!base64){
+  quitarIcono(id);
+  return;
+ }
+
+ iconosGuardados[id]=base64;
+
+ if(iconObjectUrls[id]){
+  URL.revokeObjectURL(iconObjectUrls[id]);
+  iconObjectUrls[id]="";
+ }
+
+ preview.src="data:image/png;base64,"+base64;
+ preview.style.display="block";
+ placeholder.style.display="none";
+
+ document.getElementById(id+"Title").textContent=
+  nombre||"Icono recuperado";
+
+ document.getElementById(id+"Description").textContent=
+  "Imagen preparada para el APK.";
+}
+
 async function seleccionarIcono(event,id){
 
  const file=event.target.files[0];
@@ -478,9 +527,12 @@ async function seleccionarIcono(event,id){
   return;
  }
 
+ let temp="";
+
  try{
 
-  const temp=URL.createObjectURL(file);
+  temp=URL.createObjectURL(file);
+
   const image=new Image();
   image.src=temp;
 
@@ -514,43 +566,67 @@ async function seleccionarIcono(event,id){
    }
   }
 
-  URL.revokeObjectURL(temp);
-
   if(!resultado){
    throw new Error("No se pudo reducir la imagen.");
   }
 
-  iconBase64=resultado;
+  iconosGuardados[id]=resultado;
 
-  if(iconObjectUrl)URL.revokeObjectURL(iconObjectUrl);
-  iconObjectUrl=URL.createObjectURL(file);
+  if(iconObjectUrls[id]){
+   URL.revokeObjectURL(iconObjectUrls[id]);
+  }
 
-  document.getElementById(id+"Preview").src=iconObjectUrl;
-  document.getElementById(id+"Preview").style.display="block";
+  iconObjectUrls[id]=URL.createObjectURL(file);
+
+  const preview=document.getElementById(id+"Preview");
+  preview.src=iconObjectUrls[id];
+  preview.style.display="block";
+
   document.getElementById(id+"Placeholder").style.display="none";
   document.getElementById(id+"Title").textContent=file.name;
-  document.getElementById(id+"Description").textContent="Imagen preparada para el APK.";
+
+  document.getElementById(id+"Description").textContent=
+   "Imagen preparada para el APK.";
+
+  if(id==="urlIconArea"){
+   guardarIconoURL();
+  }
 
  }catch(error){
 
   alert(error.message||"No se pudo procesar el icono.");
   event.target.value="";
+
+ }finally{
+
+  if(temp)URL.revokeObjectURL(temp);
  }
 }
 
 function quitarIcono(id){
 
- iconBase64="";
+ iconosGuardados[id]="";
 
- if(iconObjectUrl)URL.revokeObjectURL(iconObjectUrl);
- iconObjectUrl="";
+ if(iconObjectUrls[id]){
+  URL.revokeObjectURL(iconObjectUrls[id]);
+ }
+
+ iconObjectUrls[id]="";
 
  document.getElementById(id+"Preview").removeAttribute("src");
  document.getElementById(id+"Preview").style.display="none";
  document.getElementById(id+"Placeholder").style.display="flex";
+
  document.getElementById(id+"Title").textContent="Icono predeterminado";
- document.getElementById(id+"Description").textContent="Se utilizará el icono predeterminado.";
+
+ document.getElementById(id+"Description").textContent=
+  "Se utilizará el icono predeterminado.";
+
  document.getElementById(id+"File").value="";
+
+ if(id==="urlIconArea"){
+  guardarIconoURL();
+ }
 }
 
 /* PLANTILLA HOME */
@@ -842,9 +918,12 @@ async function seleccionarFondo(tipo,event){
   return;
  }
 
+ let temp="";
+
  try{
 
-  const temp=URL.createObjectURL(file);
+  temp=URL.createObjectURL(file);
+
   const img=new Image();
   img.src=temp;
 
@@ -875,8 +954,6 @@ async function seleccionarFondo(tipo,event){
    }
   }
 
-  URL.revokeObjectURL(temp);
-
   if(!resultado){
    throw new Error("No se pudo reducir la imagen. Probá con otra.");
   }
@@ -896,6 +973,10 @@ async function seleccionarFondo(tipo,event){
 
   alert(error.message||"No se pudo procesar el fondo.");
   event.target.value="";
+
+ }finally{
+
+  if(temp)URL.revokeObjectURL(temp);
  }
 }
 
@@ -933,14 +1014,15 @@ function actualizarContadorHTML(){
  counter.style.color=code.length>55000?"#ff9a9a":"#9ba8ba";
 }
 
-/* GUARDAR PROYECTO HTML */
+/* GUARDAR PROYECTO HTML CON ICONO */
 
 function guardarHTML(){
 
  const data={
   name:document.getElementById("htmlName").value,
   package:document.getElementById("htmlPackage").value,
-  code:document.getElementById("htmlCode").value
+  code:document.getElementById("htmlCode").value,
+  icon_base64:iconosGuardados.htmlIconArea||""
  };
 
  try{
@@ -950,16 +1032,18 @@ function guardarHTML(){
   const status=document.getElementById("htmlStatus");
 
   status.className="status ok";
-  status.textContent="Proyecto HTML guardado en este dispositivo.";
+  status.textContent="Proyecto e icono guardados en este dispositivo.";
 
  }catch(error){
 
   mostrarError(
    document.getElementById("htmlStatus"),
-   "No se pudo guardar el proyecto. Puede que el código sea demasiado grande."
+   "No se pudo guardar el proyecto. Puede que el almacenamiento esté lleno."
   );
  }
 }
+
+/* RECUPERAR PROYECTO E ICONO */
 
 function cargarHTML(){
 
@@ -978,13 +1062,23 @@ function cargarHTML(){
   document.getElementById("htmlPackage").value=data.package||"";
   document.getElementById("htmlCode").value=data.code||"";
 
+  if(data.icon_base64){
+   mostrarIcono(
+    "htmlIconArea",
+    data.icon_base64,
+    "Icono recuperado del proyecto"
+   );
+  }else{
+   quitarIcono("htmlIconArea");
+  }
+
   actualizarContadorHTML();
 
   document.getElementById("htmlPreview").srcdoc=data.code||"";
 
   const status=document.getElementById("htmlStatus");
   status.className="status ok";
-  status.textContent="Proyecto recuperado correctamente.";
+  status.textContent="Proyecto e icono recuperados correctamente.";
 
  }catch(error){
 
@@ -1090,7 +1184,12 @@ async function preparar(tipo){
 
  const data={
   type:tipo,
-  icon_base64:iconBase64||""
+  icon_base64:
+   tipo==="url"
+    ?(iconosGuardados.urlIconArea||"")
+    :tipo==="html"
+      ?(iconosGuardados.htmlIconArea||"")
+      :""
  };
 
  if(tipo==="url"){
@@ -1298,6 +1397,8 @@ try{
 
 crearSelectorIcono("urlIconArea");
 crearSelectorIcono("htmlIconArea");
+
+recuperarIconoURL();
 
 restaurarPlantilla("mobile");
 restaurarPlantilla("tv");

@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -112,8 +111,18 @@ label{font-size:13px;color:var(--muted)}
   border:1px solid var(--line);border-radius:12px;
 }
 .preview-title{font-size:14px;margin:18px 0 8px}
+.progress-track{
+  height:7px;background:#263449;border-radius:20px;
+  overflow:hidden;margin-top:12px;
+}
+.progress-bar{
+  height:100%;width:0;background:var(--red);
+  transition:width .3s;
+}
 footer{text-align:center;color:var(--muted);padding:35px 10px;font-size:12px}
 small{color:var(--muted)}
+a{color:#ff7885}
+.counter{text-align:right;font-size:11px;color:var(--muted);margin-top:-10px}
 </style>
 </head>
 
@@ -121,10 +130,12 @@ small{color:var(--muted)}
 
 <header>
   <div class="logo">APK <span>MAKER</span></div>
-  <div class="menu">VERSION 2.0</div>
+  <div class="menu">VERSION 3.0</div>
 </header>
 
 <main>
+
+<!-- INICIO -->
 
 <section id="inicio">
   <h1>Crear aplicaciones Android</h1>
@@ -160,18 +171,30 @@ small{color:var(--muted)}
       <p>Diseñá una pantalla de inicio para televisores y TV Box.</p>
       <button onclick="abrir('tv')">Crear launcher TV</button>
     </div>
+
+    <div class="card">
+      <div class="emoji">💻</div>
+      <h3>Aplicación HTML</h3>
+      <p>Convertí tu propio HTML, CSS y JavaScript en una aplicación Android.</p>
+      <button onclick="abrir('html')">Crear aplicación HTML</button>
+    </div>
   </div>
 
   <div class="section-title">Herramientas</div>
   <div class="grid">
     <div class="card">
-      <div class="emoji">💻</div>
+      <div class="emoji">📝</div>
       <h3>Editor de códigos</h3>
       <p>Escribí, modificá y descargá tus propios archivos.</p>
       <button class="secondary" onclick="abrir('editor')">Abrir editor</button>
     </div>
   </div>
 </section>
+
+<!-- ICONO COMPARTIDO -->
+
+<div id="iconPickerTemplate" class="hidden">
+</div>
 
 <!-- APK DESDE URL -->
 
@@ -190,26 +213,7 @@ small{color:var(--muted)}
     <label>Identificador Android</label>
     <input id="urlPackage" placeholder="com.ejemplo.app">
 
-    <label>Icono de la aplicación</label>
-    <div class="icon-picker">
-      <input id="iconFile" type="file" accept="image/*" hidden
-        onchange="seleccionarIcono(event)">
-
-      <div class="icon-preview-area">
-        <div class="icon-placeholder" id="iconPlaceholder">📱</div>
-        <img id="iconPreview" class="icon-preview" alt="Icono">
-        <div class="icon-info">
-          <strong id="iconTitle">Icono predeterminado</strong>
-          <small id="iconDescription">Seleccioná una imagen de tu galería.</small>
-        </div>
-      </div>
-
-      <div class="icon-actions">
-        <button type="button" onclick="document.getElementById('iconFile').click()">Seleccionar imagen</button>
-        <button type="button" class="secondary" id="removeIconButton"
-          onclick="quitarIcono()" disabled>Quitar imagen</button>
-      </div>
-    </div>
+    <div id="urlIconArea"></div>
 
     <button id="urlButton" onclick="preparar('url')">Preparar proyecto</button>
     <div id="urlStatus" class="status hidden"></div>
@@ -240,7 +244,7 @@ small{color:var(--muted)}
     <small id="mobileBackgroundInfo">Sin fondo personalizado.</small>
 
     <div class="editor-help">
-      Este editor acepta HTML, CSS y JavaScript. El launcher podrá consultar
+      Este editor acepta HTML, CSS y JavaScript. El launcher puede consultar
       las aplicaciones instaladas con Android.getApps() y abrirlas con
       Android.openApp("com.paquete.app").
     </div>
@@ -290,7 +294,7 @@ small{color:var(--muted)}
 
     <div class="editor-help">
       Preparado para control remoto: flechas, OK y Atrás.
-      Usá las teclas ArrowLeft, ArrowRight, ArrowUp, ArrowDown y Enter
+      Usá ArrowLeft, ArrowRight, ArrowUp, ArrowDown y Enter
       en los eventos de teclado de tu HTML.
     </div>
 
@@ -314,6 +318,71 @@ small{color:var(--muted)}
   </div>
 </section>
 
+<!-- NUEVA APLICACION HTML -->
+
+<section id="html" class="hidden">
+  <button class="secondary" onclick="volver()">← Volver</button>
+  <h2>Aplicación HTML</h2>
+  <p>Convertí tu propio proyecto web en una aplicación Android independiente.</p>
+
+  <div class="panel">
+
+    <label>Nombre de la aplicación</label>
+    <input id="htmlName" placeholder="Mi aplicación">
+
+    <label>Identificador Android</label>
+    <input id="htmlPackage" placeholder="com.ejemplo.miapp">
+
+    <div id="htmlIconArea"></div>
+
+    <div class="editor-help">
+      <strong>Tu aplicación HTML</strong><br>
+      Pegá aquí el documento HTML completo. Podés incluir CSS y JavaScript
+      dentro del mismo archivo. El contenido se guardará dentro del APK y
+      funcionará desde el almacenamiento local de la aplicación.
+    </div>
+
+    <label>Código HTML completo</label>
+    <textarea id="htmlCode" spellcheck="false"
+      placeholder="<!DOCTYPE html>
+<html>
+<head>
+<meta charset='UTF-8'>
+<title>Mi aplicación</title>
+</head>
+<body>
+<h1>Mi primera aplicación</h1>
+</body>
+</html>"
+      oninput="actualizarContadorHTML()"></textarea>
+
+    <div class="counter" id="htmlCounter">0 / 55000 caracteres</div>
+
+    <div class="actions">
+      <button class="secondary" onclick="vistaPreviaHTML()">Visualizar</button>
+      <button class="secondary" onclick="guardarHTML()">Guardar proyecto</button>
+      <button class="secondary" onclick="cargarHTML()">Cargar proyecto guardado</button>
+      <button class="secondary" onclick="limpiarHTML()">Limpiar editor</button>
+    </div>
+
+    <div class="preview-title">Vista previa de tu aplicación</div>
+    <iframe id="htmlPreview" class="preview-frame"
+      sandbox="allow-scripts allow-forms allow-modals allow-popups"></iframe>
+
+    <div class="editor-help">
+      La vista previa sirve para probar el diseño. Algunas funciones nativas
+      de Android solamente estarán disponibles cuando la aplicación esté
+      instalada en el dispositivo.
+    </div>
+
+    <button id="htmlButton" onclick="preparar('html')">
+      Generar APK HTML
+    </button>
+
+    <div id="htmlStatus" class="status hidden"></div>
+  </div>
+</section>
+
 <!-- EDITOR INDEPENDIENTE -->
 
 <section id="editor" class="hidden">
@@ -327,8 +396,10 @@ small{color:var(--muted)}
     <label>Código HTML / CSS / JavaScript</label>
     <textarea id="code" placeholder="Escribí o pegá tu código aquí..."></textarea>
 
-    <button onclick="guardarLocal()">Guardar borrador</button>
-    <button class="secondary" onclick="descargarCodigo()">Descargar archivo</button>
+    <div class="actions">
+      <button onclick="guardarLocal()">Guardar borrador</button>
+      <button class="secondary" onclick="descargarCodigo()">Descargar archivo</button>
+    </div>
 
     <div id="editorStatus" class="status hidden"></div>
   </div>
@@ -353,6 +424,134 @@ const fondoURLs = {
   mobile: "",
   tv: ""
 };
+
+/* ICONO COMPARTIDO */
+
+function crearSelectorIcono(containerId){
+
+ const container=document.getElementById(containerId);
+
+ container.innerHTML=`
+ <div class="icon-picker">
+   <input type="file" accept="image/*" hidden
+     id="${containerId}File">
+
+   <div class="icon-preview-area">
+     <div class="icon-placeholder" id="${containerId}Placeholder">📱</div>
+     <img class="icon-preview" id="${containerId}Preview" alt="Icono">
+     <div class="icon-info">
+       <strong id="${containerId}Title">Icono predeterminado</strong>
+       <small id="${containerId}Description">Seleccioná una imagen de tu galería.</small>
+     </div>
+   </div>
+
+   <div class="icon-actions">
+     <button type="button" onclick="document.getElementById('${containerId}File').click()">
+       Seleccionar imagen
+     </button>
+     <button type="button" class="secondary"
+       id="${containerId}Remove" onclick="quitarIcono('${containerId}')">
+       Quitar imagen
+     </button>
+   </div>
+ </div>`;
+
+ document.getElementById(containerId+"File").addEventListener(
+  "change",event=>seleccionarIcono(event,containerId)
+ );
+}
+
+async function seleccionarIcono(event,id){
+
+ const file=event.target.files[0];
+ if(!file)return;
+
+ if(!file.type.startsWith("image/")){
+  alert("Seleccioná una imagen.");
+  event.target.value="";
+  return;
+ }
+
+ if(file.size>15*1024*1024){
+  alert("La imagen es demasiado grande.");
+  event.target.value="";
+  return;
+ }
+
+ try{
+
+  const temp=URL.createObjectURL(file);
+  const image=new Image();
+  image.src=temp;
+
+  await new Promise((resolve,reject)=>{
+   image.onload=resolve;
+   image.onerror=reject;
+  });
+
+  const canvas=document.createElement("canvas");
+  const ctx=canvas.getContext("2d");
+  let resultado="";
+
+  for(const size of [256,192,160,128,96]){
+
+   canvas.width=size;
+   canvas.height=size;
+
+   ctx.clearRect(0,0,size,size);
+
+   const scale=Math.min(size/image.width,size/image.height);
+   const w=image.width*scale;
+   const h=image.height*scale;
+
+   ctx.drawImage(image,(size-w)/2,(size-h)/2,w,h);
+
+   const png=canvas.toDataURL("image/png").split(",")[1];
+
+   if(png.length<=45000){
+    resultado=png;
+    break;
+   }
+  }
+
+  URL.revokeObjectURL(temp);
+
+  if(!resultado){
+   throw new Error("No se pudo reducir la imagen.");
+  }
+
+  iconBase64=resultado;
+
+  if(iconObjectUrl)URL.revokeObjectURL(iconObjectUrl);
+  iconObjectUrl=URL.createObjectURL(file);
+
+  document.getElementById(id+"Preview").src=iconObjectUrl;
+  document.getElementById(id+"Preview").style.display="block";
+  document.getElementById(id+"Placeholder").style.display="none";
+  document.getElementById(id+"Title").textContent=file.name;
+  document.getElementById(id+"Description").textContent="Imagen preparada para el APK.";
+
+ }catch(error){
+
+  alert(error.message||"No se pudo procesar el icono.");
+  event.target.value="";
+ }
+}
+
+function quitarIcono(id){
+
+ iconBase64="";
+
+ if(iconObjectUrl)URL.revokeObjectURL(iconObjectUrl);
+ iconObjectUrl="";
+
+ document.getElementById(id+"Preview").removeAttribute("src");
+ document.getElementById(id+"Preview").style.display="none";
+ document.getElementById(id+"Placeholder").style.display="flex";
+ document.getElementById(id+"Title").textContent="Icono predeterminado";
+ document.getElementById(id+"Description").textContent="Se utilizará el icono predeterminado.";
+ document.getElementById(id+"File").value="";
+}
 
 /* PLANTILLA HOME */
 
@@ -403,9 +602,9 @@ function cargarApps(){
    lista=JSON.parse(Android.getApps());
   }else{
    lista=[
-    {name:'Teléfono',package:'demo1',icon:''},
-    {name:'Mensajes',package:'demo2',icon:''},
-    {name:'Configuración',package:'demo3',icon:''}
+    {name:'Teléfono',package:'demo1'},
+    {name:'Mensajes',package:'demo2'},
+    {name:'Configuración',package:'demo3'}
    ];
   }
  }catch(e){}
@@ -493,10 +692,10 @@ function cargarApps(){
    lista=JSON.parse(Android.getApps());
   }else{
    lista=[
-    {name:'YouTube',package:'demo1',icon:''},
-    {name:'Netflix',package:'demo2',icon:''},
-    {name:'Ajustes',package:'demo3',icon:''},
-    {name:'Galería',package:'demo4',icon:''}
+    {name:'YouTube',package:'demo1'},
+    {name:'Netflix',package:'demo2'},
+    {name:'Ajustes',package:'demo3'},
+    {name:'Galería',package:'demo4'}
    ];
   }
  }catch(e){}
@@ -550,41 +749,59 @@ cargarApps();reloj();setInterval(reloj,1000);
 /* NAVEGACIÓN */
 
 function abrir(id){
- document.querySelectorAll('main section').forEach(s=>s.classList.add('hidden'));
- document.getElementById(id).classList.remove('hidden');
+
+ document.querySelectorAll("main section").forEach(s=>s.classList.add("hidden"));
+
+ document.getElementById(id).classList.remove("hidden");
+
  window.scrollTo(0,0);
 
- if(id==='mobile'||id==='tv'){
-  const area=document.getElementById(id+'HTML');
+ if(id==="mobile"||id==="tv"){
+
+  const area=document.getElementById(id+"HTML");
+
   if(!area.value.trim())restaurarPlantilla(id);
+
   vistaPrevia(id);
  }
+
+ if(id==="html"){
+  actualizarContadorHTML();
+ }
 }
-function volver(){abrir('inicio')}
+
+function volver(){
+ abrir("inicio");
+}
 
 /* PLANTILLAS */
 
 function restaurarPlantilla(tipo){
- document.getElementById(tipo+'HTML').value=
- tipo==='mobile'?plantillaMobile:plantillaTV;
+
+ document.getElementById(tipo+"HTML").value=
+ tipo==="mobile"?plantillaMobile:plantillaTV;
+
  vistaPrevia(tipo);
 }
 
-/* VISTA PREVIA */
+/* VISTA PREVIA LAUNCHERS */
 
 function prepararHTML(tipo,paraAPK){
- let html=document.getElementById(tipo+'HTML').value;
 
- if(!html.trim())return '';
+ let html=document.getElementById(tipo+"HTML").value;
+
+ if(!html.trim())return "";
 
  const fondo=fondos[tipo];
 
  if(fondo){
-  const url=paraAPK?'background.png':'data:image/png;base64,'+fondo;
+
+  const url=paraAPK?"background.png":"data:image/png;base64,"+fondo;
+
   const estilo='<style>:root{--wallpaper:url("'+url+'")}</style>';
 
   if(/<\/head>/i.test(html)){
-   html=html.replace(/<\/head>/i,estilo+'</head>');
+   html=html.replace(/<\/head>/i,estilo+"</head>");
   }else{
    html=estilo+html;
   }
@@ -594,300 +811,499 @@ function prepararHTML(tipo,paraAPK){
 }
 
 function vistaPrevia(tipo){
+
  const html=prepararHTML(tipo,false);
+
  if(!html.trim()){
   restaurarPlantilla(tipo);
   return;
  }
- document.getElementById(tipo+'Preview').srcdoc=html;
+
+ document.getElementById(tipo+"Preview").srcdoc=html;
 }
 
 /* FONDO PERSONALIZADO */
 
 async function seleccionarFondo(tipo,event){
+
  const file=event.target.files[0];
+
  if(!file)return;
 
- if(!file.type.startsWith('image/')){
-  alert('Seleccioná una imagen.');
-  event.target.value='';
+ if(!file.type.startsWith("image/")){
+  alert("Seleccioná una imagen.");
+  event.target.value="";
   return;
  }
 
  if(file.size>15*1024*1024){
-  alert('La imagen debe pesar menos de 15 MB.');
-  event.target.value='';
+  alert("La imagen debe pesar menos de 15 MB.");
+  event.target.value="";
   return;
  }
 
  try{
+
   const temp=URL.createObjectURL(file);
   const img=new Image();
   img.src=temp;
 
   await new Promise((resolve,reject)=>{
-   img.onload=resolve;img.onerror=reject;
+   img.onload=resolve;
+   img.onerror=reject;
   });
 
-  const canvas=document.createElement('canvas');
-  const ctx=canvas.getContext('2d');
-  let resultado='';
+  const canvas=document.createElement("canvas");
+  const ctx=canvas.getContext("2d");
+  let resultado="";
 
   for(const size of [512,384,256,192,128]){
+
    const scale=Math.min(1,size/Math.max(img.width,img.height));
+
    canvas.width=Math.round(img.width*scale);
    canvas.height=Math.round(img.height*scale);
+
    ctx.clearRect(0,0,canvas.width,canvas.height);
    ctx.drawImage(img,0,0,canvas.width,canvas.height);
 
-   const png=canvas.toDataURL('image/png').split(',')[1];
+   const png=canvas.toDataURL("image/png").split(",")[1];
+
    if(png.length<=45000){
-    resultado=png;break;
+    resultado=png;
+    break;
    }
   }
 
   URL.revokeObjectURL(temp);
 
-  if(!resultado)throw new Error('No se pudo reducir la imagen. Probá con otra.');
+  if(!resultado){
+   throw new Error("No se pudo reducir la imagen. Probá con otra.");
+  }
 
   fondos[tipo]=resultado;
 
   if(fondoURLs[tipo])URL.revokeObjectURL(fondoURLs[tipo]);
+
   fondoURLs[tipo]=URL.createObjectURL(file);
 
-  document.getElementById(tipo+'BackgroundInfo').textContent=
-   'Fondo seleccionado: '+file.name;
+  document.getElementById(tipo+"BackgroundInfo").textContent=
+   "Fondo seleccionado: "+file.name;
 
   vistaPrevia(tipo);
 
  }catch(error){
-  alert(error.message||'No se pudo procesar el fondo.');
-  event.target.value='';
+
+  alert(error.message||"No se pudo procesar el fondo.");
+  event.target.value="";
  }
 }
 
-/* ICONO DE LA APP WEB */
+/* VISTA PREVIA HTML */
 
-async function seleccionarIcono(event){
- const file=event.target.files[0];
- if(!file)return;
+function vistaPreviaHTML(){
 
- if(!file.type.startsWith('image/')){
-  alert('Seleccioná una imagen.');
-  event.target.value='';return;
+ const html=document.getElementById("htmlCode").value;
+
+ if(!html.trim()){
+  mostrarError(
+   document.getElementById("htmlStatus"),
+   "Primero pegá tu código HTML."
+  );
+  return;
  }
- if(file.size>15*1024*1024){
-  alert('La imagen es demasiado grande.');
-  event.target.value='';return;
- }
+
+ document.getElementById("htmlPreview").srcdoc=html;
+
+ const status=document.getElementById("htmlStatus");
+ status.className="status ok";
+ status.textContent="Vista previa actualizada.";
+}
+
+/* CONTADOR HTML */
+
+function actualizarContadorHTML(){
+
+ const code=document.getElementById("htmlCode").value;
+
+ const counter=document.getElementById("htmlCounter");
+
+ counter.textContent=code.length+" / 55000 caracteres";
+
+ counter.style.color=code.length>55000?"#ff9a9a":"#9ba8ba";
+}
+
+/* GUARDAR PROYECTO HTML */
+
+function guardarHTML(){
+
+ const data={
+  name:document.getElementById("htmlName").value,
+  package:document.getElementById("htmlPackage").value,
+  code:document.getElementById("htmlCode").value
+ };
 
  try{
-  const temp=URL.createObjectURL(file);
-  const image=new Image();image.src=temp;
-  await new Promise((resolve,reject)=>{
-   image.onload=resolve;image.onerror=reject;
-  });
 
-  const canvas=document.createElement('canvas');
-  const ctx=canvas.getContext('2d');
-  let resultado='';
+  localStorage.setItem("apkMakerHTMLProject",JSON.stringify(data));
 
-  for(const size of [256,192,160,128,96]){
-   canvas.width=size;canvas.height=size;
-   ctx.clearRect(0,0,size,size);
-   const scale=Math.min(size/image.width,size/image.height);
-   const w=image.width*scale,h=image.height*scale;
-   ctx.drawImage(image,(size-w)/2,(size-h)/2,w,h);
-   const png=canvas.toDataURL('image/png').split(',')[1];
-   if(png.length<=45000){resultado=png;break;}
-  }
+  const status=document.getElementById("htmlStatus");
 
-  URL.revokeObjectURL(temp);
-  if(!resultado)throw new Error('No se pudo reducir la imagen.');
-
-  iconBase64=resultado;
-  if(iconObjectUrl)URL.revokeObjectURL(iconObjectUrl);
-  iconObjectUrl=URL.createObjectURL(file);
-
-  document.getElementById('iconPreview').src=iconObjectUrl;
-  document.getElementById('iconPreview').style.display='block';
-  document.getElementById('iconPlaceholder').style.display='none';
-  document.getElementById('iconTitle').textContent=file.name;
-  document.getElementById('iconDescription').textContent='Imagen preparada para el APK.';
-  document.getElementById('removeIconButton').disabled=false;
+  status.className="status ok";
+  status.textContent="Proyecto HTML guardado en este dispositivo.";
 
  }catch(error){
-  alert(error.message||'No se pudo procesar el icono.');
-  event.target.value='';
+
+  mostrarError(
+   document.getElementById("htmlStatus"),
+   "No se pudo guardar el proyecto. Puede que el código sea demasiado grande."
+  );
  }
 }
 
-function quitarIcono(){
- iconBase64='';
- if(iconObjectUrl)URL.revokeObjectURL(iconObjectUrl);
- iconObjectUrl='';
+function cargarHTML(){
 
- document.getElementById('iconPreview').removeAttribute('src');
- document.getElementById('iconPreview').style.display='none';
- document.getElementById('iconPlaceholder').style.display='flex';
- document.getElementById('iconTitle').textContent='Icono predeterminado';
- document.getElementById('iconDescription').textContent='Se utilizará el icono predeterminado.';
- document.getElementById('removeIconButton').disabled=true;
- document.getElementById('iconFile').value='';
+ try{
+
+  const saved=localStorage.getItem("apkMakerHTMLProject");
+
+  if(!saved){
+   alert("No hay ningún proyecto guardado.");
+   return;
+  }
+
+  const data=JSON.parse(saved);
+
+  document.getElementById("htmlName").value=data.name||"";
+  document.getElementById("htmlPackage").value=data.package||"";
+  document.getElementById("htmlCode").value=data.code||"";
+
+  actualizarContadorHTML();
+
+  document.getElementById("htmlPreview").srcdoc=data.code||"";
+
+  const status=document.getElementById("htmlStatus");
+  status.className="status ok";
+  status.textContent="Proyecto recuperado correctamente.";
+
+ }catch(error){
+
+  mostrarError(
+   document.getElementById("htmlStatus"),
+   "No se pudo recuperar el proyecto guardado."
+  );
+ }
+}
+
+function limpiarHTML(){
+
+ if(!confirm("¿Querés limpiar el código del editor?"))return;
+
+ document.getElementById("htmlCode").value="";
+ document.getElementById("htmlPreview").srcdoc="";
+ actualizarContadorHTML();
 }
 
 /* SERVIDOR */
 
 async function comprobarServidor(){
- const dot=document.getElementById('serverDot');
- const text=document.getElementById('serverText');
- dot.className='dot';
- text.textContent='Comprobando servidor...';
+
+ const dot=document.getElementById("serverDot");
+ const text=document.getElementById("serverText");
+
+ dot.className="dot";
+ text.textContent="Comprobando servidor...";
 
  try{
-  const response=await fetch(API_URL+'/api/health');
-  const result=await response.json();
-  if(!response.ok||!result.success)throw new Error();
 
-  dot.className='dot online';
-  text.textContent='Servidor conectado · '+result.project;
- }catch(e){
-  dot.className='dot offline';
-  text.textContent='No se pudo conectar con el servidor.';
+  const response=await fetch(API_URL+"/api/health");
+
+  const result=await response.json();
+
+  if(!response.ok||!result.success){
+   throw new Error("Servidor no disponible.");
+  }
+
+  dot.className="dot online";
+  text.textContent="Servidor conectado · "+(result.project||"APK Maker");
+
+ }catch(error){
+
+  dot.className="dot offline";
+  text.textContent="No se pudo conectar con el servidor.";
  }
 }
 
-/* VALIDACIÓN */
+/* VALIDACIONES */
 
 function validarPackage(value){
+
  return /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(value);
 }
 
 function mostrarError(element,message){
- element.className='status error';
+
+ element.className="status error";
  element.textContent=message;
+}
+
+function mostrarResultado(element,result){
+
+ element.className="status ok";
+ element.innerHTML="";
+
+ const message=document.createElement("div");
+ message.textContent=result.message||"Proyecto enviado correctamente.";
+ element.appendChild(message);
+
+ const note=document.createElement("p");
+ note.textContent="La compilación se realiza en GitHub Actions. Cuando termine, podrás descargar el APK desde los artefactos de esa ejecución.";
+ element.appendChild(note);
+
+ if(result.actions){
+
+  const link=document.createElement("a");
+
+  link.href=result.actions;
+  link.target="_blank";
+  link.rel="noopener noreferrer";
+  link.textContent="Abrir GitHub Actions y ver compilación";
+
+  link.style.display="inline-block";
+  link.style.marginTop="8px";
+
+  element.appendChild(link);
+ }
 }
 
 /* GENERAR APK */
 
 async function preparar(tipo){
- const status=document.getElementById(tipo+'Status');
- const button=document.getElementById(tipo+'Button');
 
- status.className='status';
- status.textContent='Preparando proyecto...';
+ const status=document.getElementById(tipo+"Status");
+ const button=document.getElementById(tipo+"Button");
+
+ status.className="status";
+ status.textContent="Preparando proyecto...";
+
  button.disabled=true;
 
- const data={type:tipo};
+ const data={
+  type:tipo,
+  icon_base64:iconBase64||""
+ };
 
- if(tipo==='url'){
-  data.name=document.getElementById('urlName').value.trim();
-  data.url=document.getElementById('urlAddress').value.trim();
-  data.package=document.getElementById('urlPackage').value.trim();
-  data.icon_base64=iconBase64||'';
+ if(tipo==="url"){
+
+  data.name=document.getElementById("urlName").value.trim();
+  data.url=document.getElementById("urlAddress").value.trim();
+  data.package=document.getElementById("urlPackage").value.trim();
 
   if(!data.name||!data.url||!data.package){
-   mostrarError(status,'Completá todos los campos.');
-   button.disabled=false;return;
+
+   mostrarError(status,"Completá todos los campos.");
+   button.disabled=false;
+   return;
   }
 
   try{
+
    const parsed=new URL(data.url);
-   if(parsed.protocol!=='https:')throw new Error();
-  }catch(e){
-   mostrarError(status,'Ingresá una dirección HTTPS válida.');
-   button.disabled=false;return;
+
+   if(parsed.protocol!=="https:"){
+    throw new Error();
+   }
+
+  }catch(error){
+
+   mostrarError(status,"Ingresá una dirección HTTPS válida.");
+   button.disabled=false;
+   return;
   }
  }
 
- if(tipo==='mobile'||tipo==='tv'){
-  data.name=document.getElementById(tipo+'Name').value.trim();
-  data.package=document.getElementById(tipo+'Package').value.trim();
-  data.color=document.getElementById(tipo+'Color').value;
+ if(tipo==="mobile"||tipo==="tv"){
+
+  data.name=document.getElementById(tipo+"Name").value.trim();
+  data.package=document.getElementById(tipo+"Package").value.trim();
+  data.color=document.getElementById(tipo+"Color").value;
+
   data.launcher_html=prepararHTML(tipo,true);
-  data.background_base64=fondos[tipo]||'';
+  data.background_base64=fondos[tipo]||"";
 
   if(!data.name||!data.package){
-   mostrarError(status,'Completá el nombre y el identificador Android.');
-   button.disabled=false;return;
+
+   mostrarError(status,"Completá el nombre y el identificador Android.");
+   button.disabled=false;
+   return;
   }
 
   if(!data.launcher_html.trim()){
-   mostrarError(status,'Escribí el código HTML del launcher.');
-   button.disabled=false;return;
+
+   mostrarError(status,"Escribí el código HTML del launcher.");
+   button.disabled=false;
+   return;
   }
 
   if(data.launcher_html.length>55000){
-   mostrarError(status,'El HTML supera el máximo de 55000 caracteres.');
-   button.disabled=false;return;
+
+   mostrarError(status,"El HTML supera el máximo de 55000 caracteres.");
+   button.disabled=false;
+   return;
   }
+ }
+
+ if(tipo==="html"){
+
+  data.name=document.getElementById("htmlName").value.trim();
+  data.package=document.getElementById("htmlPackage").value.trim();
+
+  data.launcher_html=document.getElementById("htmlCode").value;
+
+  if(!data.name||!data.package){
+
+   mostrarError(status,"Completá el nombre y el identificador Android.");
+   button.disabled=false;
+   return;
+  }
+
+  if(!data.launcher_html.trim()){
+
+   mostrarError(status,"Pegá el código HTML de tu aplicación.");
+   button.disabled=false;
+   return;
+  }
+
+  if(data.launcher_html.length>55000){
+
+   mostrarError(status,"El HTML supera el máximo de 55000 caracteres.");
+   button.disabled=false;
+   return;
+  }
+
+  guardarHTML();
  }
 
  if(!validarPackage(data.package)){
-  mostrarError(status,'Identificador Android inválido. Ejemplo: com.ejemplo.app');
-  button.disabled=false;return;
+
+  mostrarError(
+   status,
+   "Identificador Android inválido. Ejemplo: com.ejemplo.app"
+  );
+
+  button.disabled=false;
+  return;
  }
 
  try{
-  status.textContent='Enviando proyecto al compilador...';
 
-  const response=await fetch(API_URL+'/api/build',{
-   method:'POST',
-   headers:{'Content-Type':'application/json'},
+  status.textContent="Enviando proyecto al compilador...";
+
+  const response=await fetch(API_URL+"/api/build",{
+   method:"POST",
+   headers:{
+    "Content-Type":"application/json"
+   },
    body:JSON.stringify(data)
   });
 
-  const result=await response.json();
+  let result;
+
+  try{
+   result=await response.json();
+  }catch(error){
+   throw new Error("El servidor devolvió una respuesta inválida.");
+  }
 
   if(response.ok&&result.success){
-   status.className='status ok';
-   status.textContent=result.message+' Cuando termine, descargá el APK desde GitHub Actions.';
+
+   mostrarResultado(status,result);
+
   }else{
-   status.className='status error';
-   status.textContent=result.error||'No se pudo iniciar la compilación.';
+
+   mostrarError(
+    status,
+    result.error||"No se pudo iniciar la compilación."
+   );
   }
 
  }catch(error){
-  mostrarError(status,'No se pudo conectar con el servidor. Revisá tu conexión.');
- }
 
- button.disabled=false;
+  mostrarError(
+   status,
+   error.message||"No se pudo conectar con el servidor. Revisá tu conexión."
+  );
+
+ }finally{
+
+  button.disabled=false;
+ }
 }
 
 /* EDITOR INDEPENDIENTE */
 
 function guardarLocal(){
+
  try{
-  localStorage.setItem('apkMakerDraft',document.getElementById('code').value);
-  const status=document.getElementById('editorStatus');
-  status.className='status ok';
-  status.textContent='Borrador guardado en este dispositivo.';
- }catch(e){
-  mostrarError(document.getElementById('editorStatus'),'No se pudo guardar.');
+
+  localStorage.setItem(
+   "apkMakerDraft",
+   document.getElementById("code").value
+  );
+
+  const status=document.getElementById("editorStatus");
+
+  status.className="status ok";
+  status.textContent="Borrador guardado en este dispositivo.";
+
+ }catch(error){
+
+  mostrarError(
+   document.getElementById("editorStatus"),
+   "No se pudo guardar."
+  );
  }
 }
 
 function descargarCodigo(){
- const name=document.getElementById('fileName').value.trim()||'codigo.html';
- const code=document.getElementById('code').value;
- const blob=new Blob([code],{type:'text/html;charset=utf-8'});
+
+ const name=document.getElementById("fileName").value.trim()||"codigo.html";
+ const code=document.getElementById("code").value;
+
+ const blob=new Blob(
+  [code],
+  {type:"text/html;charset=utf-8"}
+ );
+
  const url=URL.createObjectURL(blob);
- const a=document.createElement('a');
- a.href=url;a.download=name;a.click();
+
+ const a=document.createElement("a");
+ a.href=url;
+ a.download=name;
+ a.click();
+
  setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
 /* RECUPERAR BORRADOR */
 
 try{
- document.getElementById('code').value=
-  localStorage.getItem('apkMakerDraft')||'';
-}catch(e){}
 
-/* CARGAR PLANTILLAS */
+ document.getElementById("code").value=
+  localStorage.getItem("apkMakerDraft")||"";
 
-restaurarPlantilla('mobile');
-restaurarPlantilla('tv');
+}catch(error){}
+
+/* INICIAR APLICACION */
+
+crearSelectorIcono("urlIconArea");
+crearSelectorIcono("htmlIconArea");
+
+restaurarPlantilla("mobile");
+restaurarPlantilla("tv");
+
+actualizarContadorHTML();
+
 comprobarServidor();
 </script>
 

@@ -127,7 +127,66 @@ public class MainActivity extends Activity {
             );
         }
 
-        webView.setWebViewClient(new WebViewClient());
+        
+webView.setWebViewClient(new WebViewClient() {
+
+    @Override
+    public boolean shouldOverrideUrlLoading(
+        WebView view,
+        android.webkit.WebResourceRequest request
+    ) {
+        String url = request.getUrl().toString();
+
+        if (url.startsWith("wvc-x-callback://")) {
+            try {
+                Intent intent = new Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse(url)
+                );
+
+                startActivity(intent);
+            } catch (Exception e) {
+                android.widget.Toast.makeText(
+                    MainActivity.this,
+                    "No se pudo abrir Web Video Caster. Comprueba que esté instalado.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show();
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public boolean shouldOverrideUrlLoading(
+        WebView view,
+        String url
+    ) {
+        if (url != null && url.startsWith("wvc-x-callback://")) {
+            try {
+                Intent intent = new Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse(url)
+                );
+
+                startActivity(intent);
+            } catch (Exception e) {
+                android.widget.Toast.makeText(
+                    MainActivity.this,
+                    "No se pudo abrir Web Video Caster. Comprueba que esté instalado.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show();
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+});
 
         // MANEJAR VIDEO Y PANTALLA COMPLETA
 

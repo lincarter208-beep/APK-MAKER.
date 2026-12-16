@@ -96,10 +96,13 @@ jobs:
               exit 1
             fi
 
-            printf '%s' "$LAUNCHER_HTML" > app/src/main/assets/launcher/index.html
+            printf '%s' "$LAUNCHER_HTML" \
+              > app/src/main/assets/launcher/index.html
 
             if [ -n "$BACKGROUND_BASE64" ]; then
-              printf '%s' "$BACKGROUND_BASE64" | base64 --decode > app/src/main/assets/launcher/background.png
+              printf '%s' "$BACKGROUND_BASE64" \
+                | base64 --decode \
+                > app/src/main/assets/launcher/background.png
 
               python - <<'PY'
           p = "app/src/main/assets/launcher/background.png"
@@ -120,7 +123,9 @@ jobs:
           if [ -n "$ICON_BASE64" ]; then
             mkdir -p app/src/main/res/drawable
 
-            printf '%s' "$ICON_BASE64" | base64 --decode > app/src/main/res/drawable/ic_launcher.png
+            printf '%s' "$ICON_BASE64" \
+              | base64 --decode \
+              > app/src/main/res/drawable/ic_launcher.png
 
             python - <<'PY'
           p = "app/src/main/res/drawable/ic_launcher.png"
@@ -144,32 +149,57 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Revisar archivos del proyecto
+        shell: bash
+        run: |
+          echo "========== ARCHIVOS ANDROID =========="
+          find app/src/main -maxdepth 5 -type f | sort
+
+          echo "========== ANDROIDMANIFEST =========="
+          cat -n app/src/main/AndroidManifest.xml
+
       - name: Validar AndroidManifest.xml
         shell: bash
         run: |
           python - <<'PY'
           import xml.etree.ElementTree as ET
+          import os
 
           path = "app/src/main/AndroidManifest.xml"
 
+          print("Revisando:", path)
+
+          if not os.path.exists(path):
+              raise SystemExit("ERROR: No existe AndroidManifest.xml")
+
           try:
               ET.parse(path)
-              print("AndroidManifest.xml: XML válido.")
+              print("RESULTADO: XML válido.")
           except ET.ParseError as e:
-              print("ERROR EN ANDROIDMANIFEST.XML:")
-              print(e)
+              print("ERROR XML EXACTO:")
+              print(str(e))
               raise SystemExit(1)
           PY
 
-      - name: Compilar APK
+      - name: Compilar APK con diagnóstico completo
+        shell: bash
         run: |
+          set -o pipefail
+
+          echo "========== INICIO DE COMPILACION =========="
+
           gradle assembleDebug \
             -PAPP_URL="${{ inputs.site_url }}" \
             -PAPP_NAME="${{ inputs.app_name }}" \
             -PAPP_PACKAGE="${{ inputs.package_name }}" \
-            -PAPP_TYPE="${{ inputs.app_type }}"
+            -PAPP_TYPE="${{ inputs.app_type }}" \
+            --stacktrace \
+            --info \
+            --warning-mode all \
+            --console=plain
 
       - name: Publicar APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: apk-${{ inputs.package_name }}

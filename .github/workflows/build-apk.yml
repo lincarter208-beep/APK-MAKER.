@@ -73,23 +73,112 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Preparar archivos de la aplicación
+      - name: Preparar archivos de la aplicación e icono
         env:
           APP_TYPE: ${{ inputs.app_type }}
           LAUNCHER_HTML: ${{ inputs.launcher_html }}
+          ICON_BASE64: ${{ inputs.icon_base64 }}
+          BACKGROUND_BASE64: ${{ inputs.background_base64 }}
         run: |
           python3 - <<'PY'
           import os
+          import base64
+          import struct
+          import zlib
           from pathlib import Path
 
-          app_type = os.environ["APP_TYPE"]
+          app_type = os.environ.get("APP_TYPE", "url")
           html = os.environ.get("LAUNCHER_HTML", "")
+          icon_base64 = os.environ.get("ICON_BASE64", "").strip()
+          background_base64 = os.environ.get("BACKGROUND_BASE64", "").strip()
 
           if app_type not in ("url", "mobile", "tv", "html"):
               raise SystemExit("Tipo de aplicación no válido.")
 
+          # --------------------------------
+          # CREAR ICONO PREDETERMINADO PNG
+          # --------------------------------
+
+          def crear_icono_predeterminado():
+              width = 192
+              height = 192
+
+              raw = b""
+
+              for y in range(height):
+                  raw += b"\x00"
+
+                  for x in range(width):
+                      raw += bytes((237, 38, 56, 255))
+
+              def chunk(tipo, datos):
+                  contenido = tipo + datos
+                  crc = zlib.crc32(contenido) & 0xffffffff
+                  return (
+                      struct.pack(">I", len(datos))
+                      + contenido
+                      + struct.pack(">I", crc)
+                  )
+
+              png = b"\x89PNG\r\n\x1a\n"
+              png += chunk(
+                  b"IHDR",
+                  struct.pack(">2I5B", width, height, 8, 6, 0, 0, 0)
+              )
+              png += chunk(b"IDAT", zlib.compress(raw))
+              png += chunk(b"IEND", b"")
+
+              return png
+
+          # --------------------------------
+          # PREPARAR ICONO DE ANDROID
+          # --------------------------------
+
+          if icon_base64:
+              if "," in icon_base64 and icon_base64.startswith("data:"):
+                  icon_base64 = icon_base64.split(",", 1)[1]
+
+              try:
+                  icon_data = base64.b64decode(
+                      icon_base64,
+                      validate=True
+                  )
+              except Exception:
+                  raise SystemExit("El icono recibido no es un Base64 válido.")
+
+              if not icon_data.startswith(b"\x89PNG\r\n\x1a\n"):
+                  raise SystemExit("El icono recibido no es un PNG válido.")
+
+              print("Icono personalizado recibido correctamente.")
+
+          else:
+              icon_data = crear_icono_predeterminado()
+              print("Se utilizará el icono predeterminado.")
+
+          # Android utiliza estos directorios para diferentes densidades.
+          densities = [
+              "mipmap-mdpi",
+              "mipmap-hdpi",
+              "mipmap-xhdpi",
+              "mipmap-xxhdpi",
+              "mipmap-xxxhdpi"
+          ]
+
+          for density in densities:
+              folder = Path("app/src/main/res") / density
+              folder.mkdir(parents=True, exist_ok=True)
+
+              (folder / "ic_launcher.png").write_bytes(icon_data)
+              (folder / "ic_launcher_round.png").write_bytes(icon_data)
+
+          print("Iconos Android preparados en todas las densidades.")
+
+          # --------------------------------
+          # PREPARAR HTML
+          # --------------------------------
+
           if app_type == "url":
-              print("Aplicación desde URL: no necesita archivos HTML locales.")
+              print("Aplicación desde URL: no necesita HTML local.")
 
           else:
               if not html.strip():
@@ -115,6 +204,40 @@ jobs:
               )
 
               print("HTML preparado:", destination)
+
+          # --------------------------------
+          # PREPARAR FONDO PERSONALIZADO
+          # --------------------------------
+
+          if background_base64 and app_type in ("mobile", "tv"):
+
+              if "," in background_base64 and background_base64.startswith("data:"):
+                  background_base64 = background_base64.split(",", 1)[1]
+
+              try:
+                  background_data = base64.b64decode(
+                      background_base64,
+                      validate=True
+                  )
+              except Exception:
+                  raise SystemExit("El fondo recibido no es un Base64 válido.")
+
+              if not background_data.startswith(b"\x89PNG\r\n\x1a\n"):
+                  raise SystemExit("El fondo recibido no es un PNG válido.")
+
+              background_path = Path(
+                  "app/src/main/assets/launcher/background.png"
+              )
+
+              background_path.parent.mkdir(
+                  parents=True,
+                  exist_ok=True
+              )
+
+              background_path.write_bytes(background_data)
+
+              print("Fondo personalizado preparado.")
+
           PY
 
       - name: Compilar APK

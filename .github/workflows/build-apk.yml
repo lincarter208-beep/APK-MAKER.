@@ -1,0 +1,74 @@
+
+name: Compilar APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      site_url:
+        description: "URL HTTPS de la aplicación"
+        required: true
+        type: string
+      app_name:
+        description: "Nombre que aparecerá en Android"
+        required: true
+        type: string
+      package_name:
+        description: "Identificador, por ejemplo com.ejemplo.app"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Validar datos
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os, re
+          u=os.environ["SITE_URL"]
+          p=os.environ["PACKAGE_NAME"]
+          if not u.startswith("https://"):
+              raise SystemExit("La URL debe comenzar con https://")
+          if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+", p):
+              raise SystemExit("Nombre de paquete no válido")
+          PY
+        env:
+          SITE_URL: ${{ inputs.site_url }}
+          PACKAGE_NAME: ${{ inputs.package_name }}
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Compilar APK
+        run: |
+          gradle assembleDebug \
+            -PAPP_URL="${{ inputs.site_url }}" \
+            -PAPP_NAME="${{ inputs.app_name }}" \
+            -PAPP_PACKAGE="${{ inputs.package_name }}"
+
+      - name: Publicar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ inputs.package_name }}
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

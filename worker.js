@@ -26,8 +26,8 @@ export default {
       return json({
         success: true,
         project: "APK-MAKER",
-        message: "Backend funcionando correctamente.",
-        version: "3.0"
+        version: "4.0",
+        message: "Backend funcionando correctamente."
       });
     }
 
@@ -43,27 +43,45 @@ export default {
 
       const appName = String(data.name || "").trim();
       const packageName = String(data.package || "").trim();
-
-      // Reconocer el tipo solicitado por APK Maker
       const requestedType = String(data.type || "url").toLowerCase();
 
-      const appType =
-        requestedType === "mobile" ||
-        requestedType === "launcher"
-          ? "launcher"
-          : "url";
+      if (!["url", "mobile", "tv"].includes(requestedType)) {
+        return json({
+          success: false,
+          error: "Tipo de aplicación inválido."
+        }, 400);
+      }
+
+      const appType = requestedType;
 
       let siteUrl = String(data.url || "").trim();
       let iconBase64 = String(data.icon_base64 || "").trim();
+      let launcherHtml = String(data.launcher_html || "");
+      let backgroundBase64 = String(data.background_base64 || "").trim();
 
-      // El launcher no necesita una dirección web
-      if (appType === "launcher") {
+      if (appType === "url") {
+        if (!siteUrl.startsWith("https://")) {
+          return json({
+            success: false,
+            error: "La URL debe comenzar con https://"
+          }, 400);
+        }
+      } else {
         siteUrl = "https://example.com";
-      } else if (!siteUrl.startsWith("https://")) {
-        return json({
-          success: false,
-          error: "La URL debe comenzar con https://"
-        }, 400);
+
+        if (!launcherHtml.trim()) {
+          return json({
+            success: false,
+            error: "Falta el código HTML del launcher."
+          }, 400);
+        }
+
+        if (launcherHtml.length > 55000) {
+          return json({
+            success: false,
+            error: "El código HTML es demasiado largo. Máximo 55000 caracteres."
+          }, 400);
+        }
       }
 
       if (!appName || appName.length > 40) {
@@ -80,24 +98,32 @@ export default {
         }, 400);
       }
 
-      if (iconBase64.startsWith("data:")) {
-        iconBase64 = iconBase64.replace(/^data:image\/png;base64,/, "");
-      }
+      const limpiarImagen = (value) => {
+        return value
+          .replace(/^data:image\/png;base64,/i, "")
+          .replace(/\s/g, "");
+      };
 
-      iconBase64 = iconBase64.replace(/\s/g, "");
+      iconBase64 = limpiarImagen(iconBase64);
+      backgroundBase64 = limpiarImagen(backgroundBase64);
 
-      if (iconBase64 && !/^[A-Za-z0-9+/]+={0,2}$/.test(iconBase64)) {
-        return json({
-          success: false,
-          error: "La imagen no tiene un formato válido."
-        }, 400);
-      }
+      for (const [name, value] of [
+        ["icono", iconBase64],
+        ["fondo", backgroundBase64]
+      ]) {
+        if (value && !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
+          return json({
+            success: false,
+            error: `La imagen de ${name} no tiene un formato válido.`
+          }, 400);
+        }
 
-      if (iconBase64.length > 45000) {
-        return json({
-          success: false,
-          error: "La imagen es demasiado grande."
-        }, 400);
+        if (value.length > 45000) {
+          return json({
+            success: false,
+            error: `La imagen de ${name} es demasiado grande.`
+          }, 400);
+        }
       }
 
       if (!env.GITHUB_TOKEN) {
@@ -124,7 +150,9 @@ export default {
               app_name: appName,
               package_name: packageName,
               app_type: appType,
-              icon_base64: iconBase64
+              icon_base64: iconBase64,
+              launcher_html: launcherHtml,
+              background_base64: backgroundBase64
             }
           })
         }
@@ -142,9 +170,9 @@ export default {
 
       return json({
         success: true,
-        message: appType === "launcher"
-          ? "Compilación del launcher iniciada correctamente."
-          : "Compilación de la aplicación iniciada correctamente.",
+        message: appType === "url"
+          ? "Compilación de la aplicación iniciada."
+          : "Compilación del launcher iniciada.",
         type: appType,
         actions: "https://github.com/lincarter208-beep/APK-MAKER./actions"
       }, 202);

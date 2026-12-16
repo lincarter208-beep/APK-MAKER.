@@ -8,21 +8,37 @@ on:
         description: "URL HTTPS de la aplicación"
         required: true
         type: string
+
       app_name:
         description: "Nombre de la aplicación"
         required: true
         type: string
+
       package_name:
-        description: "Identificador de la aplicación"
+        description: "Identificador Android"
         required: true
         type: string
+
       app_type:
         description: "Tipo de aplicación"
         required: false
         type: string
         default: "url"
+
       icon_base64:
-        description: "Icono personalizado en PNG (opcional)"
+        description: "Icono PNG"
+        required: false
+        type: string
+        default: ""
+
+      launcher_html:
+        description: "Código HTML del launcher"
+        required: false
+        type: string
+        default: ""
+
+      background_base64:
+        description: "Fondo de pantalla PNG"
         required: false
         type: string
         default: ""
@@ -47,19 +63,57 @@ jobs:
         run: |
           python - <<'PY'
           import os, re
+
           u = os.environ["SITE_URL"]
           p = os.environ["PACKAGE_NAME"]
           t = os.environ["APP_TYPE"]
 
-          if t not in ("url", "launcher"):
+          if t not in ("url", "mobile", "tv"):
               raise SystemExit("Tipo de aplicación no válido")
 
           if t == "url" and not u.startswith("https://"):
               raise SystemExit("La URL debe comenzar con https://")
 
-          if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+", p):
+          if not re.fullmatch(
+              r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+",
+              p
+          ):
               raise SystemExit("Nombre de paquete no válido")
           PY
+
+      - name: Preparar HTML y fondo del launcher
+        shell: bash
+        env:
+          APP_TYPE: ${{ inputs.app_type }}
+          LAUNCHER_HTML: ${{ inputs.launcher_html }}
+          BACKGROUND_BASE64: ${{ inputs.background_base64 }}
+        run: |
+          if [ "$APP_TYPE" = "mobile" ] || [ "$APP_TYPE" = "tv" ]; then
+            mkdir -p app/src/main/assets/launcher
+
+            if [ -z "$LAUNCHER_HTML" ]; then
+              echo "Falta el código HTML del launcher."
+              exit 1
+            fi
+
+            printf '%s' "$LAUNCHER_HTML" \
+              > app/src/main/assets/launcher/index.html
+
+            if [ -n "$BACKGROUND_BASE64" ]; then
+              printf '%s' "$BACKGROUND_BASE64" \
+                | base64 --decode \
+                > app/src/main/assets/launcher/background.png
+
+              python - <<'PY'
+          p = "app/src/main/assets/launcher/background.png"
+          with open(p, "rb") as f:
+              if f.read(8) != b"\x89PNG\r\n\x1a\n":
+                  raise SystemExit("El fondo no es un PNG válido.")
+          PY
+            fi
+
+            echo "Launcher preparado."
+          fi
 
       - name: Preparar icono personalizado
         shell: bash
@@ -68,13 +122,16 @@ jobs:
         run: |
           if [ -n "$ICON_BASE64" ]; then
             mkdir -p app/src/main/res/drawable
-            printf '%s' "$ICON_BASE64" | base64 --decode > app/src/main/res/drawable/ic_launcher.png
+
+            printf '%s' "$ICON_BASE64" \
+              | base64 --decode \
+              > app/src/main/res/drawable/ic_launcher.png
+
             python - <<'PY'
           p = "app/src/main/res/drawable/ic_launcher.png"
           with open(p, "rb") as f:
               if f.read(8) != b"\x89PNG\r\n\x1a\n":
-                  raise SystemExit("El icono recibido no es un PNG válido.")
-          print("Icono personalizado preparado.")
+                  raise SystemExit("El icono no es un PNG válido.")
           PY
           fi
 

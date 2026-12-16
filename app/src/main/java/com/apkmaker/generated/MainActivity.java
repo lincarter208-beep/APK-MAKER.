@@ -1,4 +1,3 @@
-
 package com.apkmaker.generated;
 
 import android.app.Activity;
@@ -23,6 +22,7 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 
 import android.util.Rational;
 import android.util.Base64;
@@ -50,6 +50,12 @@ public class MainActivity extends Activity {
     private boolean isTV = false;
 
     private BroadcastReceiver packageReceiver;
+
+    // PANTALLA COMPLETA
+    private View customView;
+    private WebChromeClient.CustomViewCallback customViewCallback;
+    private FrameLayout fullscreenContainer;
+    private int originalSystemUiVisibility;
 
     // INICIO
 
@@ -112,13 +118,64 @@ public class MainActivity extends Activity {
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
 
-        settings.setMixedContentMode(
-            WebSettings.MIXED_CONTENT_NEVER_ALLOW
-        );
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            settings.setMixedContentMode(
+                WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            );
+        }
 
         webView.setWebViewClient(new WebViewClient());
 
-        webView.setWebChromeClient(new WebChromeClient());
+        // MANEJAR VIDEO Y PANTALLA COMPLETA
+
+        webView.setWebChromeClient(new WebChromeClient() {
+
+            @Override
+            public void onShowCustomView(
+                View view,
+                CustomViewCallback callback
+            ) {
+
+                if (customView != null) {
+                    callback.onCustomViewHidden();
+                    return;
+                }
+
+                customView = view;
+                customViewCallback = callback;
+
+                originalSystemUiVisibility =
+                    getWindow().getDecorView().getSystemUiVisibility();
+
+                fullscreenContainer = new FrameLayout(MainActivity.this);
+
+                fullscreenContainer.setBackgroundColor(0xFF000000);
+
+                fullscreenContainer.addView(
+                    view,
+                    new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                );
+
+                webView.setVisibility(View.GONE);
+
+                setContentView(fullscreenContainer);
+
+                getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_FULLSCREEN |
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                );
+            }
+
+            @Override
+            public void onHideCustomView() {
+                hideCustomView();
+            }
+        });
 
         // PUENTE NATIVO
 
@@ -130,6 +187,34 @@ public class MainActivity extends Activity {
         setContentView(webView);
 
         loadApplication();
+    }
+
+    // SALIR DE PANTALLA COMPLETA
+
+    private void hideCustomView() {
+
+        if (customView == null) return;
+
+        if (fullscreenContainer != null) {
+            fullscreenContainer.removeAllViews();
+        }
+
+        customView = null;
+
+        setContentView(webView);
+
+        webView.setVisibility(View.VISIBLE);
+
+        getWindow().getDecorView().setSystemUiVisibility(
+            originalSystemUiVisibility
+        );
+
+        if (customViewCallback != null) {
+            customViewCallback.onCustomViewHidden();
+            customViewCallback = null;
+        }
+
+        fullscreenContainer = null;
     }
 
     // CARGAR APLICACION
@@ -677,6 +762,11 @@ public class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
+
+        if (customView != null) {
+            hideCustomView();
+            return;
+        }
 
         if (webView != null) {
 

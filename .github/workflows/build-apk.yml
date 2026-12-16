@@ -9,13 +9,18 @@ on:
         required: true
         type: string
       app_name:
-        description: "Nombre que aparecerá en Android"
+        description: "Nombre de la aplicación"
         required: true
         type: string
       package_name:
         description: "Identificador de la aplicación"
         required: true
         type: string
+      app_type:
+        description: "Tipo de aplicación"
+        required: false
+        type: string
+        default: "url"
       icon_base64:
         description: "Icono personalizado en PNG (opcional)"
         required: false
@@ -35,19 +40,26 @@ jobs:
 
       - name: Validar datos
         shell: bash
-        run: |
-          python - <<'PY'
-          import os, re
-          u=os.environ["SITE_URL"]
-          p=os.environ["PACKAGE_NAME"]
-          if not u.startswith("https://"):
-              raise SystemExit("La URL debe comenzar con https://")
-          if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+", p):
-              raise SystemExit("Nombre de paquete no válido")
-          PY
         env:
           SITE_URL: ${{ inputs.site_url }}
           PACKAGE_NAME: ${{ inputs.package_name }}
+          APP_TYPE: ${{ inputs.app_type }}
+        run: |
+          python - <<'PY'
+          import os, re
+          u = os.environ["SITE_URL"]
+          p = os.environ["PACKAGE_NAME"]
+          t = os.environ["APP_TYPE"]
+
+          if t not in ("url", "launcher"):
+              raise SystemExit("Tipo de aplicación no válido")
+
+          if t == "url" and not u.startswith("https://"):
+              raise SystemExit("La URL debe comenzar con https://")
+
+          if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+", p):
+              raise SystemExit("Nombre de paquete no válido")
+          PY
 
       - name: Preparar icono personalizado
         shell: bash
@@ -58,15 +70,12 @@ jobs:
             mkdir -p app/src/main/res/drawable
             printf '%s' "$ICON_BASE64" | base64 --decode > app/src/main/res/drawable/ic_launcher.png
             python - <<'PY'
-          import struct
           p = "app/src/main/res/drawable/ic_launcher.png"
           with open(p, "rb") as f:
               if f.read(8) != b"\x89PNG\r\n\x1a\n":
                   raise SystemExit("El icono recibido no es un PNG válido.")
           print("Icono personalizado preparado.")
           PY
-          else
-            echo "Se conservará el icono predeterminado."
           fi
 
       - name: Configurar Java
@@ -88,7 +97,8 @@ jobs:
           gradle assembleDebug \
             -PAPP_URL="${{ inputs.site_url }}" \
             -PAPP_NAME="${{ inputs.app_name }}" \
-            -PAPP_PACKAGE="${{ inputs.package_name }}"
+            -PAPP_PACKAGE="${{ inputs.package_name }}" \
+            -PAPP_TYPE="${{ inputs.app_type }}"
 
       - name: Publicar APK
         uses: actions/upload-artifact@v4

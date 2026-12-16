@@ -4,142 +4,98 @@ package com.apkmaker.generated;
 import android.app.Activity;
 import android.os.Bundle;
 import android.content.Intent;
-import android.content.pm.PackageManager;
-import android.content.pm.ApplicationInfo;
+import android.net.Uri;
+import android.provider.Settings;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
-import android.net.Uri;
-import android.view.KeyEvent;
-import android.view.View;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebChromeClient;
-import android.webkit.WebSettings;
 import android.webkit.JavascriptInterface;
-import android.widget.Toast;
+import android.view.KeyEvent;
+import android.view.View;
+import android.content.pm.PackageManager;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.ResolveInfo;
+import android.util.Base64;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-
-import android.util.Base64;
 
 public class MainActivity extends Activity {
 
     private WebView webView;
     private boolean launcher;
     private boolean tvMode;
+    private static final int PICK_WALLPAPER = 301;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        String type = BuildConfig.APP_TYPE;
+        launcher = BuildConfig.APP_TYPE.equals("mobile")
+                || BuildConfig.APP_TYPE.equals("tv");
 
-        launcher = "mobile".equalsIgnoreCase(type)
-                || "tv".equalsIgnoreCase(type);
+        tvMode = BuildConfig.APP_TYPE.equals("tv");
 
-        tvMode = "tv".equalsIgnoreCase(type);
-
-        if (launcher) {
-            abrirLauncher();
-        } else {
-            abrirWeb();
-        }
-    }
-
-    private void prepararWebView() {
         webView = new WebView(this);
+        webView.setBackgroundColor(0xFF080A10);
 
-        WebSettings settings = webView.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setAllowFileAccess(true);
-        settings.setAllowContentAccess(true);
-        settings.setSupportZoom(false);
-        settings.setBuiltInZoomControls(false);
-        settings.setDisplayZoomControls(false);
+        webView.getSettings().setJavaScriptEnabled(true);
+        webView.getSettings().setDomStorageEnabled(true);
+        webView.getSettings().setAllowFileAccess(true);
+        webView.getSettings().setAllowContentAccess(true);
 
-        webView.setBackgroundColor(android.graphics.Color.BLACK);
-        webView.setFocusable(true);
-        webView.setFocusableInTouchMode(true);
-
+        webView.setWebViewClient(new WebViewClient());
         webView.setWebChromeClient(new WebChromeClient());
 
-        webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(
-                    WebView view,
-                    String url
-            ) {
-                if (launcher && url.startsWith("file:///android_asset/")) {
-                    return false;
-                }
-
-                if (!launcher && (
-                        url.startsWith("https://") ||
-                        url.startsWith("http://")
-                )) {
-                    return false;
-                }
-
-                try {
-                    Intent intent = new Intent(
-                            Intent.ACTION_VIEW,
-                            Uri.parse(url)
-                    );
-                    startActivity(intent);
-                } catch (Exception e) {
-                    Toast.makeText(
-                            MainActivity.this,
-                            "No se pudo abrir el enlace.",
-                            Toast.LENGTH_SHORT
-                    ).show();
-                }
-
-                return true;
-            }
-        });
-
         if (launcher) {
-            webView.addJavascriptInterface(
-                    new LauncherBridge(),
-                    "Android"
-            );
+            webView.addJavascriptInterface(new LauncherBridge(), "Android");
         }
 
         setContentView(webView);
+
+        if (launcher) {
+            webView.loadUrl("file:///android_asset/launcher/index.html");
+        } else {
+            webView.loadUrl(BuildConfig.START_URL);
+        }
+
+        activarPantallaCompleta();
     }
 
-    private void abrirWeb() {
-        prepararWebView();
-        webView.loadUrl(BuildConfig.START_URL);
-    }
-
-    private void abrirLauncher() {
-        prepararWebView();
-        webView.loadUrl(
-                "file:///android_asset/launcher/index.html"
+    private void activarPantallaCompleta() {
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                | View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         );
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        activarPantallaCompleta();
     }
 
     public class LauncherBridge {
 
         @JavascriptInterface
         public String getApps() {
-            JSONArray apps = new JSONArray();
-
+            JSONArray array = new JSONArray();
             PackageManager pm = getPackageManager();
-
-            Set<String> agregadas = new HashSet<>();
+            Set<String> added = new HashSet<>();
 
             Intent normal = new Intent(Intent.ACTION_MAIN);
             normal.addCategory(Intent.CATEGORY_LAUNCHER);
@@ -147,167 +103,247 @@ public class MainActivity extends Activity {
             Intent tv = new Intent(Intent.ACTION_MAIN);
             tv.addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
 
-            agregarApps(pm, normal, apps, agregadas);
-            agregarApps(pm, tv, apps, agregadas);
+            addApps(array, added, pm, normal);
+            addApps(array, added, pm, tv);
 
-            return apps.toString();
+            return array.toString();
         }
 
-        private void agregarApps(
+        private void addApps(
+                JSONArray array,
+                Set<String> added,
                 PackageManager pm,
-                Intent intent,
-                JSONArray apps,
-                Set<String> agregadas
+                Intent intent
         ) {
-            List<android.content.pm.ResolveInfo> lista =
+            List<ResolveInfo> results =
                     pm.queryIntentActivities(intent, 0);
 
-            for (android.content.pm.ResolveInfo info : lista) {
+            for (ResolveInfo info : results) {
+                String packageName =
+                        info.activityInfo.packageName;
+
+                if (packageName.equals(getPackageName())) continue;
+                if (added.contains(packageName)) continue;
+
+                added.add(packageName);
+
                 try {
-                    String paquete = info.activityInfo.packageName;
+                    JSONObject app = new JSONObject();
 
-                    if (paquete.equals(getPackageName())) {
-                        continue;
-                    }
-
-                    if (agregadas.contains(paquete)) {
-                        continue;
-                    }
-
-                    agregadas.add(paquete);
-
-                    String nombre = info.loadLabel(pm).toString();
-
+                    String name = info.loadLabel(pm).toString();
                     Drawable drawable = info.loadIcon(pm);
 
-                    Bitmap bitmap = Bitmap.createBitmap(
-                            96,
-                            96,
-                            Bitmap.Config.ARGB_8888
-                    );
+                    app.put("name", name);
+                    app.put("package", packageName);
+                    app.put("icon", drawableToBase64(drawable));
 
-                    Canvas canvas = new Canvas(bitmap);
+                    array.put(app);
 
-                    drawable.setBounds(0, 0, 96, 96);
-                    drawable.draw(canvas);
+                } catch (Exception ignored) {}
+            }
+        }
 
-                    ByteArrayOutputStream output =
-                            new ByteArrayOutputStream();
+        private String drawableToBase64(Drawable drawable) {
+            try {
+                int width = Math.max(1, drawable.getIntrinsicWidth());
+                int height = Math.max(1, drawable.getIntrinsicHeight());
 
-                    bitmap.compress(
-                            Bitmap.CompressFormat.PNG,
-                            90,
-                            output
-                    );
+                width = Math.min(width, 192);
+                height = Math.min(height, 192);
 
-                    String icono = Base64.encodeToString(
-                            output.toByteArray(),
-                            Base64.NO_WRAP
-                    );
+                Bitmap bitmap = Bitmap.createBitmap(
+                        width,
+                        height,
+                        Bitmap.Config.ARGB_8888
+                );
 
-                    JSONObject item = new JSONObject();
+                Canvas canvas = new Canvas(bitmap);
+                drawable.setBounds(0, 0, width, height);
+                drawable.draw(canvas);
 
-                    item.put("name", nombre);
-                    item.put("package", paquete);
-                    item.put(
-                            "icon",
-                            "data:image/png;base64," + icono
-                    );
+                java.io.ByteArrayOutputStream output =
+                        new java.io.ByteArrayOutputStream();
 
-                    apps.put(item);
+                bitmap.compress(
+                        Bitmap.CompressFormat.PNG,
+                        90,
+                        output
+                );
 
-                    bitmap.recycle();
+                bitmap.recycle();
 
-                } catch (Exception ignored) {
-                }
+                return Base64.encodeToString(
+                        output.toByteArray(),
+                        Base64.NO_WRAP
+                );
+
+            } catch (Exception e) {
+                return "";
             }
         }
 
         @JavascriptInterface
         public boolean openApp(String packageName) {
             try {
-                if (packageName == null ||
-                        packageName.trim().isEmpty()) {
-                    return false;
-                }
-
-                Intent intent = getPackageManager()
-                        .getLaunchIntentForPackage(packageName);
+                Intent intent =
+                        getPackageManager().getLaunchIntentForPackage(packageName);
 
                 if (intent == null) {
-                    intent = getPackageManager()
-                            .getLeanbackLaunchIntentForPackage(packageName);
+                    intent = new Intent(Intent.ACTION_MAIN);
+                    intent.addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
+                    intent.setPackage(packageName);
                 }
 
-                if (intent == null) {
-                    return false;
+                if (intent != null) {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(intent);
+                    return true;
                 }
+            } catch (Exception ignored) {}
 
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(intent);
-
-                return true;
-
-            } catch (Exception e) {
-                return false;
-            }
+            return false;
         }
 
         @JavascriptInterface
-        public String getAppName() {
-            return getApplicationInfo()
-                    .loadLabel(getPackageManager())
-                    .toString();
+        public void appInfo(String packageName) {
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:" + packageName)
+                    );
+                    startActivity(intent);
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void uninstallApp(String packageName) {
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_DELETE);
+                    intent.setData(Uri.parse("package:" + packageName));
+                    startActivity(intent);
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void chooseWallpaper() {
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.setType("image/*");
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    startActivityForResult(intent, PICK_WALLPAPER);
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public String getWallpaper() {
+            File file = new File(getFilesDir(), "wallpaper.png");
+
+            if (file.exists()) {
+                return "file://" + file.getAbsolutePath();
+            }
+
+            return "";
         }
 
         @JavascriptInterface
         public boolean isTV() {
             return tvMode;
         }
+
+        @JavascriptInterface
+        public String getAppName() {
+            return BuildConfig.APP_TYPE;
+        }
+    }
+
+    @Override
+    protected void onActivityResult(
+            int requestCode,
+            int resultCode,
+            Intent data
+    ) {
+        super.onActivityResult(requestCode, resultCode, data);
+
+        if (requestCode == PICK_WALLPAPER
+                && resultCode == RESULT_OK
+                && data != null) {
+
+            try {
+                Uri uri = data.getData();
+
+                InputStream input =
+                        getContentResolver().openInputStream(uri);
+
+                File file = new File(getFilesDir(), "wallpaper.png");
+                FileOutputStream output = new FileOutputStream(file);
+
+                byte[] buffer = new byte[8192];
+                int count;
+
+                while ((count = input.read(buffer)) != -1) {
+                    output.write(buffer, 0, count);
+                }
+
+                input.close();
+                output.close();
+
+                String path = "file://" + file.getAbsolutePath();
+
+                webView.evaluateJavascript(
+                        "window.applyWallpaper && window.applyWallpaper("
+                        + JSONObject.quote(path) + ")",
+                        null
+                );
+
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private void sendKeyToWeb(String key) {
+        if (webView == null) return;
+
+        webView.evaluateJavascript(
+                "window.dispatchEvent(new KeyboardEvent('keydown',{key:"
+                + JSONObject.quote(key)
+                + ",bubbles:true}));",
+                null
+        );
     }
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (launcher && webView != null) {
-
-            String key = null;
-
+        if (launcher) {
             switch (keyCode) {
                 case KeyEvent.KEYCODE_DPAD_UP:
-                    key = "ArrowUp";
-                    break;
+                    sendKeyToWeb("ArrowUp");
+                    return true;
 
                 case KeyEvent.KEYCODE_DPAD_DOWN:
-                    key = "ArrowDown";
-                    break;
+                    sendKeyToWeb("ArrowDown");
+                    return true;
 
                 case KeyEvent.KEYCODE_DPAD_LEFT:
-                    key = "ArrowLeft";
-                    break;
+                    sendKeyToWeb("ArrowLeft");
+                    return true;
 
                 case KeyEvent.KEYCODE_DPAD_RIGHT:
-                    key = "ArrowRight";
-                    break;
+                    sendKeyToWeb("ArrowRight");
+                    return true;
 
-                case KeyEvent.KEYCODE_DPAD_CENTER:
                 case KeyEvent.KEYCODE_ENTER:
-                    key = "Enter";
-                    break;
+                case KeyEvent.KEYCODE_DPAD_CENTER:
+                    sendKeyToWeb("Enter");
+                    return true;
 
                 case KeyEvent.KEYCODE_BACK:
+                    sendKeyToWeb("Escape");
                     return true;
-            }
-
-            if (key != null) {
-                final String jsKey = key;
-
-                webView.post(() -> webView.evaluateJavascript(
-                        "document.dispatchEvent(new KeyboardEvent('keydown'," +
-                        "{key:'" + jsKey + "',bubbles:true}));",
-                        null
-                ));
-
-                return true;
             }
         }
 
@@ -317,23 +353,11 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (launcher) {
-            return;
-        }
-
-        if (webView != null && webView.canGoBack()) {
+            sendKeyToWeb("Escape");
+        } else if (webView != null && webView.canGoBack()) {
             webView.goBack();
         } else {
             super.onBackPressed();
         }
-    }
-
-    @Override
-    protected void onDestroy() {
-        if (webView != null) {
-            webView.destroy();
-            webView = null;
-        }
-
-        super.onDestroy();
     }
 }

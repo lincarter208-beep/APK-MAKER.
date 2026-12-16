@@ -1,4 +1,3 @@
-
 name: Compilar APK
 
 on:
@@ -181,37 +180,12 @@ jobs:
               raise SystemExit(1)
           PY
           
-      - name: Compilar APK con diagnóstico completo
-        shell: bash
-        run: |
-          set +e
-
-          gradle assembleDebug \
-            -PAPP_URL="${{ inputs.site_url }}" \
-            -PAPP_NAME="${{ inputs.app_name }}" \
-            -PAPP_PACKAGE="${{ inputs.package_name }}" \
-            -PAPP_TYPE="${{ inputs.app_type }}" \
-            --stacktrace \
-            --debug \
-            --warning-mode all \
-            --console=plain \
-            --no-daemon 2>&1 | tee gradle-error.log
-
-          RESULT=${PIPESTATUS[0]}
-
-          echo "========== RESUMEN DEL ERROR =========="
-
-          grep -n -i -A 15 -B 10 \
-            -E "What went wrong|Caused by:|error:|failed|Exception|ManifestMerger|AAPT" \
-            gradle-error.log || true
-
-          exit "$RESULT"
-
-      - name: Guardar registro completo del error
-        if: always()
+      
+      - name: Publicar APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: diagnostico-compilacion
-          path: gradle-error.log
-          if-no-files-found: warn
+          name: apk-${{ inputs.package_name }}
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
           retention-days: 7

@@ -38,9 +38,10 @@ header{
 }
 .logo{font-size:21px;font-weight:bold}
 .logo span{color:var(--red)}
-.menu{color:var(--muted)}
+.menu{color:var(--muted);font-size:12px}
 main{max-width:1050px;margin:auto;padding:25px 16px}
 h1{font-size:27px;margin-bottom:8px}
+h2{font-size:23px}
 p{color:var(--muted);line-height:1.5}
 .section-title{margin:30px 0 15px;font-size:18px}
 .grid{
@@ -66,6 +67,7 @@ button{
   font-weight:bold;
   cursor:pointer;
 }
+button:disabled{opacity:.6;cursor:wait}
 button.secondary{
   background:var(--panel2);
   border:1px solid var(--line);
@@ -88,6 +90,10 @@ input,textarea,select{
   margin:7px 0 15px;
   font:inherit;
 }
+input[type=color]{
+  height:48px;
+  padding:5px;
+}
 textarea{
   min-height:190px;
   resize:vertical;
@@ -95,7 +101,7 @@ textarea{
   font-size:13px;
 }
 label{font-size:13px;color:var(--muted)}
-.hidden{display:none}
+.hidden{display:none!important}
 .status{
   background:#172536;
   color:#a9c8ff;
@@ -103,13 +109,37 @@ label{font-size:13px;color:var(--muted)}
   border-radius:9px;
   font-size:13px;
   margin-top:12px;
+  line-height:1.5;
+  overflow-wrap:anywhere;
 }
+.status.ok{color:#8ce5ad}
+.status.error{color:#ff9a9a}
+.status.warning{color:#ffd58a}
+.server{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:10px;
+  padding:12px;
+  margin-top:22px;
+  font-size:13px;
+}
+.dot{
+  width:9px;height:9px;
+  border-radius:50%;
+  background:#999;
+}
+.dot.online{background:#39d77b}
+.dot.offline{background:#ed2638}
 footer{
   text-align:center;
   color:var(--muted);
   padding:35px 10px;
   font-size:12px;
 }
+small{color:var(--muted)}
 </style>
 </head>
 
@@ -117,14 +147,22 @@ footer{
 
 <header>
   <div class="logo">APK <span>MAKER</span></div>
-  <div class="menu">v1.0</div>
+  <div class="menu">VERSION 1.1</div>
 </header>
 
 <main>
 
 <section id="inicio">
+
   <h1>Crear aplicaciones Android</h1>
   <p>Tu plataforma para diseñar, personalizar y generar aplicaciones APK.</p>
+
+  <div class="server">
+    <span class="dot" id="serverDot"></span>
+    <span id="serverText">Comprobando conexión con el servidor...</span>
+    <button class="secondary" style="margin-left:auto;padding:8px 10px"
+      onclick="comprobarServidor()">Verificar</button>
+  </div>
 
   <div class="section-title">¿Qué querés crear?</div>
 
@@ -147,7 +185,7 @@ footer{
     <div class="card">
       <div class="emoji">📺</div>
       <h3>Launcher Android TV</h3>
-      <p>Diseñá una pantalla de inicio para TV Box y televisores Android.</p>
+      <p>Diseñá una pantalla de inicio para televisores y TV Box.</p>
       <button onclick="abrir('tv')">Crear launcher TV</button>
     </div>
 
@@ -159,34 +197,51 @@ footer{
     <div class="card">
       <div class="emoji">💻</div>
       <h3>Editor de códigos</h3>
-      <p>Prepará y editá los códigos de tus proyectos.</p>
+      <p>Escribí, modificá y descargá tus propios archivos.</p>
       <button class="secondary" onclick="abrir('editor')">Abrir editor</button>
     </div>
   </div>
+
 </section>
 
+<!-- GENERADOR WEB -->
+
 <section id="url" class="hidden">
+
   <button class="secondary" onclick="volver()">← Volver</button>
   <h2>Crear APK desde URL</h2>
+  <p>Configurá tu aplicación web.</p>
+
   <div class="panel">
+
     <label>Nombre de la aplicación</label>
     <input id="urlName" placeholder="Mi aplicación">
 
     <label>Dirección de la página web</label>
-    <input id="urlAddress" placeholder="https://ejemplo.com">
+    <input id="urlAddress" type="url" placeholder="https://ejemplo.com">
 
-    <label>Identificador Android (package)</label>
+    <label>Identificador Android</label>
     <input id="urlPackage" placeholder="com.ejemplo.app">
 
-    <button onclick="preparar('url')">Preparar proyecto</button>
+    <button id="urlButton" onclick="preparar('url')">
+      Preparar proyecto
+    </button>
+
     <div id="urlStatus" class="status hidden"></div>
+
   </div>
 </section>
 
+<!-- LAUNCHER MOBILE -->
+
 <section id="mobile" class="hidden">
+
   <button class="secondary" onclick="volver()">← Volver</button>
   <h2>Launcher HOME</h2>
+  <p>Personalizá tu launcher para celulares y tablets.</p>
+
   <div class="panel">
+
     <label>Nombre del launcher</label>
     <input id="mobileName" placeholder="Mi Launcher">
 
@@ -196,15 +251,25 @@ footer{
     <label>Color principal</label>
     <input id="mobileColor" type="color" value="#ed2638">
 
-    <button onclick="preparar('mobile')">Preparar launcher</button>
+    <button id="mobileButton" onclick="preparar('mobile')">
+      Preparar launcher
+    </button>
+
     <div id="mobileStatus" class="status hidden"></div>
+
   </div>
 </section>
 
+<!-- LAUNCHER TV -->
+
 <section id="tv" class="hidden">
+
   <button class="secondary" onclick="volver()">← Volver</button>
   <h2>Launcher Android TV</h2>
+  <p>Diseñá un launcher para televisores y TV Box.</p>
+
   <div class="panel">
+
     <label>Nombre del launcher</label>
     <input id="tvName" placeholder="Mi TV Launcher">
 
@@ -214,15 +279,24 @@ footer{
     <label>Color principal</label>
     <input id="tvColor" type="color" value="#ed2638">
 
-    <button onclick="preparar('tv')">Preparar launcher TV</button>
+    <button id="tvButton" onclick="preparar('tv')">
+      Preparar launcher TV
+    </button>
+
     <div id="tvStatus" class="status hidden"></div>
+
   </div>
 </section>
 
+<!-- EDITOR -->
+
 <section id="editor" class="hidden">
+
   <button class="secondary" onclick="volver()">← Volver</button>
   <h2>Editor de códigos</h2>
+
   <div class="panel">
+
     <label>Nombre del archivo</label>
     <input id="fileName" value="index.html">
 
@@ -231,7 +305,9 @@ footer{
 
     <button onclick="guardarLocal()">Guardar borrador</button>
     <button class="secondary" onclick="descargarCodigo()">Descargar archivo</button>
+
     <div id="editorStatus" class="status hidden"></div>
+
   </div>
 </section>
 
@@ -242,37 +318,228 @@ footer{
 </footer>
 
 <script>
+
+/* CONFIGURACIÓN DEL SERVIDOR */
+
+const API_URL = "https://apk-maker.lincarter208.workers.dev";
+
+/* NAVEGACIÓN */
+
 function abrir(id){
-  document.querySelectorAll('main section').forEach(s=>s.classList.add('hidden'));
+  document.querySelectorAll('main section').forEach(section=>{
+    section.classList.add('hidden');
+  });
+
   document.getElementById(id).classList.remove('hidden');
   window.scrollTo(0,0);
 }
+
 function volver(){
   abrir('inicio');
 }
-function preparar(tipo){
-  const status=document.getElementById(tipo+'Status');
-  status.classList.remove('hidden');
-  status.textContent=
-    'Configuración preparada. El servicio de compilación APK todavía debe conectarse.';
+
+/* COMPROBAR WORKER */
+
+async function comprobarServidor(){
+
+  const dot = document.getElementById('serverDot');
+  const text = document.getElementById('serverText');
+
+  dot.className = 'dot';
+  text.textContent = 'Comprobando servidor...';
+
+  try{
+
+    const response = await fetch(API_URL + '/api/health');
+    const result = await response.json();
+
+    if(!response.ok || !result.success){
+      throw new Error('El servidor respondió con un error.');
+    }
+
+    dot.className = 'dot online';
+    text.textContent = 'Servidor conectado · ' + result.project;
+
+  }catch(error){
+
+    dot.className = 'dot offline';
+    text.textContent = 'No se pudo conectar con el servidor.';
+
+  }
 }
+
+/* VALIDACIÓN */
+
+function validarPackage(value){
+
+  return /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(value);
+
+}
+
+/* PREPARAR SOLICITUD */
+
+async function preparar(tipo){
+
+  const status = document.getElementById(tipo + 'Status');
+  const button = document.getElementById(tipo + 'Button');
+
+  status.className = 'status';
+  status.textContent = 'Conectando con APK Maker...';
+  button.disabled = true;
+
+  let data = {type:tipo};
+
+  if(tipo === 'url'){
+
+    data.name = document.getElementById('urlName').value.trim();
+    data.url = document.getElementById('urlAddress').value.trim();
+    data.package = document.getElementById('urlPackage').value.trim();
+
+    if(!data.name || !data.url || !data.package){
+      mostrarError(status,'Completá todos los campos.');
+      button.disabled = false;
+      return;
+    }
+
+    try{
+      const parsed = new URL(data.url);
+      if(parsed.protocol !== 'https:' && parsed.protocol !== 'http:'){
+        throw new Error();
+      }
+    }catch{
+      mostrarError(status,'Ingresá una dirección web válida.');
+      button.disabled = false;
+      return;
+    }
+
+  }
+
+  if(tipo === 'mobile'){
+
+    data.name = document.getElementById('mobileName').value.trim();
+    data.package = document.getElementById('mobilePackage').value.trim();
+    data.color = document.getElementById('mobileColor').value;
+
+    if(!data.name || !data.package){
+      mostrarError(status,'Completá todos los campos.');
+      button.disabled = false;
+      return;
+    }
+
+  }
+
+  if(tipo === 'tv'){
+
+    data.name = document.getElementById('tvName').value.trim();
+    data.package = document.getElementById('tvPackage').value.trim();
+    data.color = document.getElementById('tvColor').value;
+
+    if(!data.name || !data.package){
+      mostrarError(status,'Completá todos los campos.');
+      button.disabled = false;
+      return;
+    }
+
+  }
+
+  if(!validarPackage(data.package)){
+    mostrarError(status,'El identificador Android no es válido. Ejemplo: com.ejemplo.app');
+    button.disabled = false;
+    return;
+  }
+
+  try{
+
+    const response = await fetch(API_URL + '/api/build',{
+      method:'POST',
+      headers:{
+        'Content-Type':'application/json'
+      },
+      body:JSON.stringify(data)
+    });
+
+    const result = await response.json();
+
+    if(result.success){
+
+      status.className = 'status ok';
+      status.textContent = result.message;
+
+    }else{
+
+      status.className = 'status warning';
+      status.textContent = result.message || 'La solicitud fue recibida, pero falta conectar el compilador.';
+
+    }
+
+  }catch(error){
+
+    mostrarError(status,'No se pudo conectar con el servidor. Revisá tu conexión.');
+
+  }
+
+  button.disabled = false;
+
+}
+
+function mostrarError(element,message){
+  element.className = 'status error';
+  element.textContent = message;
+}
+
+/* EDITOR DE CÓDIGOS */
+
 function guardarLocal(){
-  localStorage.setItem('apkMakerDraft',document.getElementById('code').value);
-  const s=document.getElementById('editorStatus');
-  s.classList.remove('hidden');
-  s.textContent='Borrador guardado en este dispositivo.';
+
+  const code = document.getElementById('code').value;
+
+  try{
+
+    localStorage.setItem('apkMakerDraft',code);
+
+    const status = document.getElementById('editorStatus');
+    status.className = 'status ok';
+    status.textContent = 'Borrador guardado en este dispositivo.';
+
+  }catch(error){
+
+    const status = document.getElementById('editorStatus');
+    mostrarError(status,'No se pudo guardar el borrador.');
+
+  }
+
 }
+
+/* DESCARGAR ARCHIVO */
+
 function descargarCodigo(){
-  const name=document.getElementById('fileName').value.trim()||'codigo.html';
-  const blob=new Blob([document.getElementById('code').value],{type:'text/plain'});
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(blob);
-  a.download=name;
+
+  const name = document.getElementById('fileName').value.trim() || 'codigo.html';
+  const code = document.getElementById('code').value;
+
+  const blob = new Blob([code],{type:'text/plain;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
   a.click();
-  URL.revokeObjectURL(a.href);
+
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+
 }
-document.getElementById('code').value=
-  localStorage.getItem('apkMakerDraft')||'';
+
+/* RECUPERAR BORRADOR */
+
+try{
+  document.getElementById('code').value =
+    localStorage.getItem('apkMakerDraft') || '';
+}catch(error){}
+
+/* INICIAR */
+
+comprobarServidor();
+
 </script>
 
 </body>

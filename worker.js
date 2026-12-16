@@ -9,10 +9,7 @@ export default {
     const json = (data, status = 200) =>
       new Response(JSON.stringify(data), {
         status,
-        headers: {
-          ...cors,
-          "Content-Type": "application/json"
-        }
+        headers: { ...cors, "Content-Type": "application/json" }
       });
 
     if (request.method === "OPTIONS") {
@@ -25,208 +22,201 @@ export default {
       return json({
         success: true,
         project: "APK-MAKER",
-        version: "4.2",
+        version: "5.0",
         message: "Backend funcionando correctamente.",
         supported_types: ["url", "mobile", "tv", "html"]
       });
     }
 
     if (url.pathname !== "/api/build" || request.method !== "POST") {
-      return json({
-        success: false,
-        error: "Ruta no encontrada."
-      }, 404);
+      return json({ success: false, error: "Ruta no encontrada." }, 404);
     }
 
     try {
       const data = await request.json();
 
-      const appName = String(data.name || "").trim();
+      const name = String(data.name || "").trim();
       const packageName = String(data.package || "").trim();
-      const appType = String(data.type || "url").toLowerCase();
+      const type = String(data.type || "url").toLowerCase();
 
       let siteUrl = String(data.url || "").trim();
-      let iconBase64 = String(data.icon_base64 || "").trim();
-      let launcherHtml = String(data.launcher_html || "");
-      let backgroundBase64 = String(data.background_base64 || "").trim();
+      const html = String(data.launcher_html || "");
 
-      if (!["url", "mobile", "tv", "html"].includes(appType)) {
-        return json({
-          success: false,
-          error: "Tipo de aplicación inválido."
-        }, 400);
+      let icon = String(data.icon_base64 || "").trim();
+      let background = String(data.background_base64 || "").trim();
+
+      if (!["url", "mobile", "tv", "html"].includes(type)) {
+        return json({ success: false, error: "Tipo inválido." }, 400);
       }
 
-      if (!appName || appName.length > 40) {
-        return json({
-          success: false,
-          error: "Nombre inválido. Máximo 40 caracteres."
-        }, 400);
+      if (!name || name.length > 40) {
+        return json({ success: false, error: "Nombre inválido." }, 400);
       }
 
       if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(packageName)) {
-        return json({
-          success: false,
-          error: "Identificador Android inválido."
-        }, 400);
+        return json({ success: false, error: "Identificador Android inválido." }, 400);
       }
 
-      if (appType === "url") {
+      if (type === "url") {
         try {
-          const parsed = new URL(siteUrl);
-
-          if (parsed.protocol !== "https:") {
-            throw new Error();
-          }
+          if (new URL(siteUrl).protocol !== "https:") throw new Error();
         } catch {
-          return json({
-            success: false,
-            error: "Ingresá una dirección HTTPS válida."
-          }, 400);
+          return json({ success: false, error: "Ingresá una URL HTTPS válida." }, 400);
         }
       } else {
         siteUrl = "https://example.com";
 
-        if (!launcherHtml.trim()) {
-          return json({
-            success: false,
-            error: "Falta el código HTML de la aplicación."
-          }, 400);
+        if (!html.trim()) {
+          return json({ success: false, error: "Falta el código HTML." }, 400);
+        }
+
+        if (html.length > 55000) {
+          return json({ success: false, error: "El HTML supera los 55000 caracteres." }, 400);
         }
       }
 
-      const limpiarImagen = value =>
-        value
-          .replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/i, "")
-          .replace(/\s/g, "");
+      const clean = value => value
+        .replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/i, "")
+        .replace(/\s/g, "");
 
-      iconBase64 = limpiarImagen(iconBase64);
-      backgroundBase64 = limpiarImagen(backgroundBase64);
+      icon = clean(icon);
+      background = clean(background);
 
-      for (const [name, value] of [
-        ["icono", iconBase64],
-        ["fondo", backgroundBase64]
-      ]) {
+      for (const [label, value] of [["icono", icon], ["fondo", background]]) {
         if (value && !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
-          return json({
-            success: false,
-            error: `La imagen de ${name} no tiene un formato válido.`
-          }, 400);
+          return json({ success: false, error: `El ${label} no tiene Base64 válido.` }, 400);
         }
 
-        if (value.length > 45000) {
-          return json({
-            success: false,
-            error: `La imagen de ${name} supera el límite permitido.`
-          }, 400);
+        if (value.length > 1400000) {
+          return json({ success: false, error: `El ${label} supera el tamaño permitido.` }, 413);
         }
-      }
-
-      if (launcherHtml.length > 55000) {
-        return json({
-          success: false,
-          error: "El HTML supera los 55000 caracteres."
-        }, 400);
       }
 
       if (!env.GITHUB_TOKEN) {
-        return json({
-          success: false,
-          error: "Falta configurar GITHUB_TOKEN en Cloudflare."
-        }, 500);
+        return json({ success: false, error: "Falta GITHUB_TOKEN en Cloudflare." }, 500);
       }
 
+      const owner = "lincarter208-beep";
+      const repo = "APK-MAKER.";
+      const branch = "main";
+
+      const headers = {
+        "Authorization": `Bearer ${env.GITHUB_TOKEN}`,
+        "Accept": "application/vnd.github+json",
+        "Content-Type": "application/json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "APK-MAKER"
+      };
+
+      // Convierte texto UTF-8 a Base64.
+      function textoBase64(text) {
+        const bytes = new TextEncoder().encode(text);
+        let binary = "";
+
+        for (let i = 0; i < bytes.length; i += 8192) {
+          binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+        }
+
+        return btoa(binary);
+      }
+
+      async function subirArchivo(path, contentBase64) {
+        const encodedPath = path.split("/").map(encodeURIComponent).join("/");
+        const endpoint =
+          `https://api.github.com/repos/${owner}/${repo}/contents/${encodedPath}`;
+
+        const response = await fetch(endpoint, {
+          method: "PUT",
+          headers,
+          body: JSON.stringify({
+            message: "APK Maker: preparar archivos de compilación",
+            branch,
+            content: contentBase64
+          })
+        });
+
+        if (!response.ok) {
+          const detail = await response.text();
+          throw new Error(
+            `No se pudo subir ${path}. GitHub ${response.status}: ${detail}`
+          );
+        }
+
+        return await response.json();
+      }
+
+      // Cada compilación tiene su propia carpeta.
+      const buildId = crypto.randomUUID();
+      const folder = `apk-maker-builds/${buildId}`;
+
+      let htmlPath = "";
+      let iconPath = "";
+      let backgroundPath = "";
+
+      // Subir los archivos uno por uno.
+      // Así no se supera el límite de workflow_dispatch.
+
+      if (type !== "url") {
+        htmlPath = `${folder}/launcher.html`;
+        await subirArchivo(htmlPath, textoBase64(html));
+      }
+
+      if (icon) {
+        iconPath = `${folder}/icon.png`;
+        await subirArchivo(iconPath, icon);
+      }
+
+      if (background && (type === "mobile" || type === "tv")) {
+        backgroundPath = `${folder}/background.png`;
+        await subirArchivo(backgroundPath, background);
+      }
+
+      // Iniciar GitHub Actions enviando únicamente las rutas.
+      const dispatchUrl =
+        `https://api.github.com/repos/${owner}/${repo}/actions/workflows/build-apk.yml/dispatches`;
+
       const payload = {
-        ref: "main",
+        ref: branch,
         inputs: {
           site_url: siteUrl,
-          app_name: appName,
+          app_name: name,
           package_name: packageName,
-          app_type: appType,
-          icon_base64: iconBase64,
-          launcher_html: launcherHtml,
-          background_base64: backgroundBase64
+          app_type: type,
+          launcher_path: htmlPath,
+          icon_path: iconPath,
+          background_path: backgroundPath
         }
       };
 
-      // GitHub limita el payload de workflow_dispatch.
-      const payloadSize = new TextEncoder().encode(
-        JSON.stringify(payload)
-      ).length;
+      const response = await fetch(dispatchUrl, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload)
+      });
 
-      if (payloadSize > 60000) {
-        return json({
-          success: false,
-          error: "El proyecto es demasiado grande para enviarlo a GitHub.",
-          details: "Reducí el tamaño del HTML, el icono o el fondo. El límite de seguridad de este envío es 60000 bytes.",
-          payload_size: payloadSize
-        }, 413);
-      }
-
-      const githubResponse = await fetch(
-        "https://api.github.com/repos/lincarter208-beep/APK-MAKER./actions/workflows/build-apk.yml/dispatches",
-        {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${env.GITHUB_TOKEN}`,
-            "Accept": "application/vnd.github+json",
-            "Content-Type": "application/json",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "APK-MAKER"
-          },
-          body: JSON.stringify(payload)
-        }
-      );
-
-      if (!githubResponse.ok) {
-        const errorText = await githubResponse.text();
-
-        let githubMessage = errorText;
-
-        try {
-          const parsed = JSON.parse(errorText);
-          githubMessage = parsed.message || errorText;
-        } catch {}
-
-        let explanation = "GitHub rechazó la solicitud.";
-
-        if (githubResponse.status === 401) {
-          explanation = "El token de GitHub no es válido o ha caducado.";
-        } else if (githubResponse.status === 403) {
-          explanation = "El token no tiene permisos Actions: write o GitHub Actions está restringido.";
-        } else if (githubResponse.status === 404) {
-          explanation = "No se encontró el repositorio o el workflow. Comprobá el nombre y la ruta.";
-        } else if (githubResponse.status === 422) {
-          explanation = "GitHub rechazó los datos enviados. Revisá los inputs, la rama main y el tamaño del payload.";
-        }
+      if (!response.ok) {
+        const detail = await response.text();
 
         return json({
           success: false,
-          error: explanation,
-          github_status: githubResponse.status,
-          details: githubMessage
+          error: "GitHub no pudo iniciar la compilación.",
+          github_status: response.status,
+          details: detail
         }, 502);
       }
 
-      const messages = {
-        url: "Compilación de la aplicación desde URL iniciada.",
-        mobile: "Compilación del launcher móvil iniciada.",
-        tv: "Compilación del launcher Android TV iniciada.",
-        html: "Compilación de la aplicación HTML iniciada."
-      };
-
       return json({
         success: true,
-        message: messages[appType],
-        type: appType,
-        payload_size: payloadSize,
-        actions: "https://github.com/lincarter208-beep/APK-MAKER./actions"
+        message: "Archivos subidos e inicio de compilación solicitado.",
+        type,
+        build_id: buildId,
+        actions: `https://github.com/${owner}/${repo}/actions`
       }, 202);
 
     } catch (error) {
       return json({
         success: false,
-        error: error.message || "Error interno del servidor."
+        error: error.message || "Error interno."
       }, 500);
     }
   }

@@ -31,7 +31,7 @@ on:
         default: ""
 
       launcher_html:
-        description: "Código HTML del launcher"
+        description: "Código HTML de la aplicación o launcher"
         required: false
         type: string
         default: ""
@@ -59,61 +59,94 @@ jobs:
           SITE_URL: ${{ inputs.site_url }}
           PACKAGE_NAME: ${{ inputs.package_name }}
           APP_TYPE: ${{ inputs.app_type }}
+          APP_NAME: ${{ inputs.app_name }}
+          HTML_CODE: ${{ inputs.launcher_html }}
         run: |
           python - <<'PY'
-          import os, re
+          import os
+          import re
 
           u = os.environ["SITE_URL"]
           p = os.environ["PACKAGE_NAME"]
           t = os.environ["APP_TYPE"]
+          n = os.environ["APP_NAME"]
+          html = os.environ.get("HTML_CODE", "")
 
-          if t not in ("url", "mobile", "tv"):
+          if t not in ("url", "mobile", "tv", "html"):
               raise SystemExit("Tipo de aplicación no válido")
+
+          if not n.strip() or len(n) > 40:
+              raise SystemExit("Nombre de aplicación no válido")
 
           if t == "url" and not u.startswith("https://"):
               raise SystemExit("La URL debe comenzar con https://")
+
+          if t in ("mobile", "tv", "html") and not html.strip():
+              raise SystemExit("Falta el código HTML.")
+
+          if len(html) > 55000:
+              raise SystemExit("El HTML supera los 55000 caracteres.")
 
           if not re.fullmatch(
               r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+",
               p
           ):
               raise SystemExit("Nombre de paquete no válido")
+
+          print("Datos validados correctamente.")
           PY
 
+      - name: Preparar HTML de la aplicación
+        if: inputs.app_type == 'html'
+        shell: bash
+        env:
+          HTML_CODE: ${{ inputs.launcher_html }}
+        run: |
+          mkdir -p app/src/main/assets/html
+
+          printf '%s' "$HTML_CODE" \
+            > app/src/main/assets/html/index.html
+
+          if [ ! -s app/src/main/assets/html/index.html ]; then
+            echo "No se pudo guardar el HTML."
+            exit 1
+          fi
+
+          echo "Aplicación HTML preparada."
+
       - name: Preparar HTML y fondo del launcher
+        if: inputs.app_type == 'mobile' || inputs.app_type == 'tv'
         shell: bash
         env:
           APP_TYPE: ${{ inputs.app_type }}
           LAUNCHER_HTML: ${{ inputs.launcher_html }}
           BACKGROUND_BASE64: ${{ inputs.background_base64 }}
         run: |
-          if [ "$APP_TYPE" = "mobile" ] || [ "$APP_TYPE" = "tv" ]; then
-            mkdir -p app/src/main/assets/launcher
+          mkdir -p app/src/main/assets/launcher
 
-            if [ -z "$LAUNCHER_HTML" ]; then
-              echo "Falta el código HTML del launcher."
-              exit 1
-            fi
+          if [ -z "$LAUNCHER_HTML" ]; then
+            echo "Falta el código HTML del launcher."
+            exit 1
+          fi
 
-            printf '%s' "$LAUNCHER_HTML" \
-              > app/src/main/assets/launcher/index.html
+          printf '%s' "$LAUNCHER_HTML" \
+            > app/src/main/assets/launcher/index.html
 
-            if [ -n "$BACKGROUND_BASE64" ]; then
-              printf '%s' "$BACKGROUND_BASE64" \
-                | base64 --decode \
-                > app/src/main/assets/launcher/background.png
+          if [ -n "$BACKGROUND_BASE64" ]; then
+            printf '%s' "$BACKGROUND_BASE64" \
+              | base64 --decode \
+              > app/src/main/assets/launcher/background.png
 
-              python - <<'PY'
+            python - <<'PY'
           p = "app/src/main/assets/launcher/background.png"
           with open(p, "rb") as f:
               if f.read(8) != b"\x89PNG\r\n\x1a\n":
                   raise SystemExit("El fondo no es un PNG válido.")
           PY
-            fi
-
-            echo "Launcher preparado."
           fi
-      
+
+          echo "Launcher preparado."
+
       - name: Preparar icono personalizado
         shell: bash
         env:
@@ -137,10 +170,9 @@ jobs:
                   image_data = base64.b64decode(icon)
                   img = Image.open(io.BytesIO(image_data)).convert("RGBA")
               except Exception as e:
-                  raise SystemExit("No se pudo leer el icono PNG: " + str(e))
-
+                  raise SystemExit("No se pudo leer el icono: " + str(e))
           else:
-              print("No se seleccionó icono. Creando icono predeterminado.")
+              print("Creando icono predeterminado.")
               img = Image.new("RGBA", (512, 512), "#080a10")
               draw = ImageDraw.Draw(img)
               draw.rounded_rectangle(
@@ -157,7 +189,6 @@ jobs:
               "mipmap-xxxhdpi": 192
           }
 
-          # Recortar al centro para obtener un icono cuadrado.
           width, height = img.size
           side = min(width, height)
           left = (width - side) // 2
@@ -226,14 +257,19 @@ jobs:
 
       - name: Compilar APK con diagnóstico completo
         shell: bash
+        env:
+          SITE_URL: ${{ inputs.site_url }}
+          APP_NAME: ${{ inputs.app_name }}
+          PACKAGE_NAME: ${{ inputs.package_name }}
+          APP_TYPE: ${{ inputs.app_type }}
         run: |
           set +e
 
           gradle assembleDebug \
-            -PAPP_URL="${{ inputs.site_url }}" \
-            -PAPP_NAME="${{ inputs.app_name }}" \
-            -PAPP_PACKAGE="${{ inputs.package_name }}" \
-            -PAPP_TYPE="${{ inputs.app_type }}" \
+            -PAPP_URL="$SITE_URL" \
+            -PAPP_NAME="$APP_NAME" \
+            -PAPP_PACKAGE="$PACKAGE_NAME" \
+            -PAPP_TYPE="$APP_TYPE" \
             --stacktrace \
             --info \
             --warning-mode all \

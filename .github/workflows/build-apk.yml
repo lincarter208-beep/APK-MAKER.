@@ -1,305 +1,877 @@
-name: Compilar APK
+package com.apkmaker.generated;
 
-on:
-  workflow_dispatch:
-    inputs:
-      site_url:
-        description: "URL HTTPS de la aplicación"
-        required: true
-        type: string
+import android.app.Activity;
+import android.app.PictureInPictureParams;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.view.KeyEvent;
+import android.view.View;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.Toast;
 
-      app_name:
-        description: "Nombre de la aplicación"
-        required: true
-        type: string
+import android.util.Rational;
+import android.util.Base64;
 
-      package_name:
-        description: "Identificador Android"
-        required: true
-        type: string
+import org.json.JSONArray;
+import org.json.JSONObject;
 
-      app_type:
-        description: "Tipo de aplicación"
-        required: false
-        type: string
-        default: "url"
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
 
-      icon_base64:
-        description: "Icono PNG"
-        required: false
-        type: string
-        default: ""
+public class MainActivity extends Activity {
 
-      launcher_html:
-        description: "Código HTML de la aplicación o launcher"
-        required: false
-        type: string
-        default: ""
+    private WebView webView;
+    private PackageManager pm;
 
-      background_base64:
-        description: "Fondo de pantalla PNG"
-        required: false
-        type: string
-        default: ""
+    private static final int REQUEST_WALLPAPER = 1201;
 
-permissions:
-  contents: read
+    private File wallpaperFile;
+    private boolean receiverRegistered = false;
+    private boolean isTV = false;
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
+    private BroadcastReceiver packageReceiver;
 
-    steps:
-      - name: Descargar código
-        uses: actions/checkout@v4
+    // PANTALLA COMPLETA
+    private View customView;
+    private WebChromeClient.CustomViewCallback customViewCallback;
+    private FrameLayout fullscreenContainer;
+    private int originalSystemUiVisibility;
 
-      - name: Validar datos
-        shell: bash
-        env:
-          SITE_URL: ${{ inputs.site_url }}
-          PACKAGE_NAME: ${{ inputs.package_name }}
-          APP_TYPE: ${{ inputs.app_type }}
-          APP_NAME: ${{ inputs.app_name }}
-          HTML_CODE: ${{ inputs.launcher_html }}
-        run: |
-          python - <<'PY'
-          import os
-          import re
+    // INICIO
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
 
-          u = os.environ["SITE_URL"]
-          p = os.environ["PACKAGE_NAME"]
-          t = os.environ["APP_TYPE"]
-          n = os.environ["APP_NAME"]
-          html = os.environ.get("HTML_CODE", "")
+        pm = getPackageManager();
+        wallpaperFile = new File(getFilesDir(), "wallpaper");
 
-          if t not in ("url", "mobile", "tv", "html"):
-              raise SystemExit("Tipo de aplicación no válido")
+        isTV = detectTV();
 
-          if not n.strip() or len(n) > 40:
-              raise SystemExit("Nombre de aplicación no válido")
+        configureSystemUI();
 
-          if t == "url" and not u.startswith("https://"):
-              raise SystemExit("La URL debe comenzar con https://")
+        createWebView();
+        registerPackageReceiver();
+    }
 
-          if t in ("mobile", "tv", "html") and not html.strip():
-              raise SystemExit("Falta el código HTML.")
+    // CONFIGURAR BARRAS DEL SISTEMA
+    private void configureSystemUI() {
 
-          if len(html) > 55000:
-              raise SystemExit("El HTML supera los 55000 caracteres.")
+        String type = BuildConfig.APP_TYPE;
 
-          if not re.fullmatch(
-              r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+",
-              p
-          ):
-              raise SystemExit("Nombre de paquete no válido")
+        if ("mobile".equals(type) || "tv".equals(type)) {
 
-          print("Datos validados correctamente.")
-          PY
+            getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_FULLSCREEN |
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            );
 
-      - name: Preparar HTML de la aplicación
-        if: inputs.app_type == 'html'
-        shell: bash
-        env:
-          HTML_CODE: ${{ inputs.launcher_html }}
-        run: |
-          mkdir -p app/src/main/assets/html
+        } else {
 
-          printf '%s' "$HTML_CODE" \
-            > app/src/main/assets/html/index.html
+            getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            );
+        }
+    }
 
-          if [ ! -s app/src/main/assets/html/index.html ]; then
-            echo "No se pudo guardar el HTML."
-            exit 1
-          fi
+    // DETECTAR DISPOSITIVO
+    private boolean detectTV() {
 
-          echo "Aplicación HTML preparada."
+        if ("tv".equals(BuildConfig.APP_TYPE)) {
+            return true;
+        }
 
-      - name: Preparar HTML y fondo del launcher
-        if: inputs.app_type == 'mobile' || inputs.app_type == 'tv'
-        shell: bash
-        env:
-          APP_TYPE: ${{ inputs.app_type }}
-          LAUNCHER_HTML: ${{ inputs.launcher_html }}
-          BACKGROUND_BASE64: ${{ inputs.background_base64 }}
-        run: |
-          mkdir -p app/src/main/assets/launcher
+        return getPackageManager().hasSystemFeature(
+            "android.software.leanback"
+        );
+    }
 
-          if [ -z "$LAUNCHER_HTML" ]; then
-            echo "Falta el código HTML del launcher."
-            exit 1
-          fi
+    // CREAR WEBVIEW
+    private void createWebView() {
 
-          printf '%s' "$LAUNCHER_HTML" \
-            > app/src/main/assets/launcher/index.html
+        webView = new WebView(this);
+        webView.setBackgroundColor(0xFF000000);
 
-          if [ -n "$BACKGROUND_BASE64" ]; then
-            printf '%s' "$BACKGROUND_BASE64" \
-              | base64 --decode \
-              > app/src/main/assets/launcher/background.png
+        WebSettings settings = webView.getSettings();
 
-            python - <<'PY'
-          p = "app/src/main/assets/launcher/background.png"
-          with open(p, "rb") as f:
-              if f.read(8) != b"\x89PNG\r\n\x1a\n":
-                  raise SystemExit("El fondo no es un PNG válido.")
-          PY
-          fi
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
 
-          echo "Launcher preparado."
+        settings.setDatabaseEnabled(false);
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
 
-      - name: Preparar icono personalizado
-        shell: bash
-        env:
-          ICON_BASE64: ${{ inputs.icon_base64 }}
-        run: |
-          python -m pip install Pillow
+        settings.setAllowFileAccess(true);
+        settings.setAllowContentAccess(false);
 
-          python - <<'PY'
-          import os
-          import base64
-          import io
-          from PIL import Image, ImageDraw
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
 
-          icon = os.environ.get("ICON_BASE64", "").strip()
+        settings.setMediaPlaybackRequiresUserGesture(false);
 
-          if icon:
-              if "," in icon and icon.startswith("data:image"):
-                  icon = icon.split(",", 1)[1]
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
 
-              try:
-                  image_data = base64.b64decode(icon)
-                  img = Image.open(io.BytesIO(image_data)).convert("RGBA")
-              except Exception as e:
-                  raise SystemExit("No se pudo leer el icono: " + str(e))
-          else:
-              print("Creando icono predeterminado.")
-              img = Image.new("RGBA", (512, 512), "#080a10")
-              draw = ImageDraw.Draw(img)
-              draw.rounded_rectangle(
-                  (40, 40, 472, 472),
-                  radius=100,
-                  fill="#ed2638"
-              )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            settings.setMixedContentMode(
+                WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            );
+        }
 
-          sizes = {
-              "mipmap-mdpi": 48,
-              "mipmap-hdpi": 72,
-              "mipmap-xhdpi": 96,
-              "mipmap-xxhdpi": 144,
-              "mipmap-xxxhdpi": 192
-          }
+        // NAVEGACION
+        webView.setWebViewClient(new WebViewClient() {
 
-          width, height = img.size
-          side = min(width, height)
-          left = (width - side) // 2
-          top = (height - side) // 2
-          img = img.crop((left, top, left + side, top + side))
+            @Override
+            public boolean shouldOverrideUrlLoading(
+                WebView view,
+                android.webkit.WebResourceRequest request
+            ) {
+                return handleUrl(request.getUrl().toString());
+            }
 
-          for folder, size in sizes.items():
-              path = f"app/src/main/res/{folder}"
-              os.makedirs(path, exist_ok=True)
+            @Override
+            @SuppressWarnings("deprecation")
+            public boolean shouldOverrideUrlLoading(
+                WebView view,
+                String url
+            ) {
+                return handleUrl(url);
+            }
 
-              resized = img.resize(
-                  (size, size),
-                  Image.Resampling.LANCZOS
-              )
+            private boolean handleUrl(String url) {
 
-              resized.save(f"{path}/ic_launcher.png", "PNG")
+                if (url != null && url.startsWith("wvc-x-callback://")) {
 
-          print("Iconos Android generados correctamente.")
-          PY
+                    try {
 
-      - name: Configurar Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
+                        Intent intent = new Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse(url)
+                        );
 
-      - name: Configurar Android SDK
-        uses: android-actions/setup-android@v4
+                        startActivity(intent);
 
-      - name: Instalar Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
+                    } catch (Exception e) {
 
-      - name: Revisar archivos del proyecto
-        shell: bash
-        run: |
-          echo "========== ARCHIVOS ANDROID =========="
-          find app/src/main -maxdepth 5 -type f | sort
+                        Toast.makeText(
+                            MainActivity.this,
+                            "No se pudo abrir Web Video Caster. Comprueba que esté instalado.",
+                            Toast.LENGTH_LONG
+                        ).show();
+                    }
 
-          echo "========== ANDROIDMANIFEST =========="
-          cat -n app/src/main/AndroidManifest.xml
+                    return true;
+                }
 
-      - name: Validar AndroidManifest.xml
-        shell: bash
-        run: |
-          python - <<'PY'
-          import xml.etree.ElementTree as ET
-          import os
+                return false;
+            }
+        });
 
-          path = "app/src/main/AndroidManifest.xml"
+        // VIDEO Y PANTALLA COMPLETA
+        webView.setWebChromeClient(new WebChromeClient() {
 
-          print("Revisando:", path)
+            @Override
+            public void onShowCustomView(
+                View view,
+                CustomViewCallback callback
+            ) {
 
-          if not os.path.exists(path):
-              raise SystemExit("ERROR: No existe AndroidManifest.xml")
+                if (customView != null) {
+                    callback.onCustomViewHidden();
+                    return;
+                }
 
-          try:
-              ET.parse(path)
-              print("RESULTADO: XML válido.")
-          except ET.ParseError as e:
-              print("ERROR XML EXACTO:")
-              print(str(e))
-              raise SystemExit(1)
-          PY
+                customView = view;
+                customViewCallback = callback;
 
-      - name: Compilar APK con diagnóstico completo
-        shell: bash
-        env:
-          SITE_URL: ${{ inputs.site_url }}
-          APP_NAME: ${{ inputs.app_name }}
-          PACKAGE_NAME: ${{ inputs.package_name }}
-          APP_TYPE: ${{ inputs.app_type }}
-        run: |
-          set +e
+                originalSystemUiVisibility =
+                    getWindow().getDecorView().getSystemUiVisibility();
 
-          gradle assembleDebug \
-            -PAPP_URL="$SITE_URL" \
-            -PAPP_NAME="$APP_NAME" \
-            -PAPP_PACKAGE="$PACKAGE_NAME" \
-            -PAPP_TYPE="$APP_TYPE" \
-            --stacktrace \
-            --info \
-            --warning-mode all \
-            --console=plain \
-            --no-daemon 2>&1 | tee gradle-error.log
+                fullscreenContainer = new FrameLayout(MainActivity.this);
+                fullscreenContainer.setBackgroundColor(0xFF000000);
 
-          RESULT=${PIPESTATUS[0]}
+                fullscreenContainer.addView(
+                    view,
+                    new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                );
 
-          echo "========== RESUMEN DEL ERROR =========="
+                webView.setVisibility(View.GONE);
 
-          grep -n -i -A 15 -B 10 \
-            -E "What went wrong|Caused by:|error:|failed|Exception|ManifestMerger|AAPT" \
-            gradle-error.log || true
+                setContentView(fullscreenContainer);
 
-          exit "$RESULT"
+                getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_FULLSCREEN |
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                );
+            }
 
-      - name: Guardar registro completo del error
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: diagnostico-compilacion
-          path: gradle-error.log
-          if-no-files-found: warn
-          retention-days: 7
+            @Override
+            public void onHideCustomView() {
+                hideCustomView();
+            }
+        });
 
-      - name: Publicar APK
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: apk-${{ inputs.package_name }}
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 7
+        // PUENTE NATIVO
+        webView.addJavascriptInterface(
+            new NativeBridge(),
+            "Android"
+        );
+
+        setContentView(webView);
+
+        loadApplication();
+    }
+
+    // SALIR DE PANTALLA COMPLETA
+    private void hideCustomView() {
+
+        if (customView == null) return;
+
+        if (fullscreenContainer != null) {
+            fullscreenContainer.removeAllViews();
+        }
+
+        customView = null;
+
+        setContentView(webView);
+        webView.setVisibility(View.VISIBLE);
+
+        getWindow().getDecorView().setSystemUiVisibility(
+            originalSystemUiVisibility
+        );
+
+        if (customViewCallback != null) {
+            customViewCallback.onCustomViewHidden();
+            customViewCallback = null;
+        }
+
+        fullscreenContainer = null;
+    }
+
+    // CARGAR APLICACION
+    private void loadApplication() {
+
+        String type = BuildConfig.APP_TYPE;
+
+        if ("html".equals(type)) {
+
+            webView.loadUrl(
+                "file:///android_asset/html/index.html"
+            );
+
+        } else if ("mobile".equals(type) || "tv".equals(type)) {
+
+            webView.loadUrl(
+                "file:///android_asset/launcher/index.html"
+            );
+
+        } else {
+
+            webView.loadUrl(BuildConfig.START_URL);
+        }
+    }
+
+    // PUENTE JAVASCRIPT
+    public class NativeBridge {
+
+        @JavascriptInterface
+        public String getAppName() {
+            return getApplicationInfo()
+                .loadLabel(pm).toString();
+        }
+
+        @JavascriptInterface
+        public boolean isTV() {
+            return isTV;
+        }
+
+        @JavascriptInterface
+        public String getCapabilities() {
+
+            JSONObject result = new JSONObject();
+
+            try {
+                result.put("version", "4.1");
+                result.put("launcher", isLauncher());
+                result.put("tv", isTV);
+                result.put("pip", supportsPiP());
+                result.put("apps", true);
+                result.put("wallpaper", true);
+                result.put("appInfo", true);
+            } catch (Exception ignored) {}
+
+            return result.toString();
+        }
+
+        @JavascriptInterface
+        public String getApps() {
+
+            JSONArray array = new JSONArray();
+
+            try {
+
+                List<ApplicationInfo> apps =
+                    pm.getInstalledApplications(
+                        PackageManager.GET_META_DATA
+                    );
+
+                List<ApplicationInfo> launchable =
+                    new ArrayList<>();
+
+                for (ApplicationInfo app : apps) {
+
+                    if (app.packageName.equals(getPackageName())) {
+                        continue;
+                    }
+
+                    Intent intent =
+                        pm.getLaunchIntentForPackage(app.packageName);
+
+                    if (intent == null && isTV) {
+
+                        intent = new Intent(Intent.ACTION_MAIN);
+
+                        intent.addCategory(
+                            "android.intent.category.LEANBACK_LAUNCHER"
+                        );
+
+                        intent.setPackage(app.packageName);
+                    }
+
+                    if (intent != null) {
+                        launchable.add(app);
+                    }
+                }
+
+                Collections.sort(
+                    launchable,
+                    new Comparator<ApplicationInfo>() {
+                        @Override
+                        public int compare(
+                            ApplicationInfo a,
+                            ApplicationInfo b
+                        ) {
+                            return a.loadLabel(pm).toString()
+                                .compareToIgnoreCase(
+                                    b.loadLabel(pm).toString()
+                                );
+                        }
+                    }
+                );
+
+                for (ApplicationInfo app : launchable) {
+
+                    JSONObject item = new JSONObject();
+
+                    item.put(
+                        "name",
+                        app.loadLabel(pm).toString()
+                    );
+
+                    item.put("package", app.packageName);
+
+                    array.put(item);
+                }
+
+            } catch (Exception ignored) {}
+
+            return array.toString();
+        }
+
+        @JavascriptInterface
+        public String getAppIcon(String packageName) {
+
+            try {
+
+                Drawable drawable =
+                    pm.getApplicationIcon(packageName);
+
+                int size = 96;
+
+                Bitmap bitmap = Bitmap.createBitmap(
+                    size,
+                    size,
+                    Bitmap.Config.ARGB_8888
+                );
+
+                Canvas canvas = new Canvas(bitmap);
+
+                drawable.setBounds(0, 0, size, size);
+                drawable.draw(canvas);
+
+                java.io.ByteArrayOutputStream output =
+                    new java.io.ByteArrayOutputStream();
+
+                bitmap.compress(
+                    Bitmap.CompressFormat.PNG,
+                    85,
+                    output
+                );
+
+                bitmap.recycle();
+
+                String encoded = Base64.encodeToString(
+                    output.toByteArray(),
+                    Base64.NO_WRAP
+                );
+
+                return "data:image/png;base64," + encoded;
+
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public void openApp(String packageName) {
+
+            runOnUiThread(() -> {
+
+                try {
+
+                    Intent intent =
+                        pm.getLaunchIntentForPackage(packageName);
+
+                    if (intent == null && isTV) {
+
+                        intent = new Intent(Intent.ACTION_MAIN);
+
+                        intent.addCategory(
+                            "android.intent.category.LEANBACK_LAUNCHER"
+                        );
+
+                        intent.setPackage(packageName);
+                    }
+
+                    if (intent != null) {
+
+                        intent.addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK
+                        );
+
+                        startActivity(intent);
+                    }
+
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void appInfo(String packageName) {
+
+            runOnUiThread(() -> {
+
+                try {
+
+                    Intent intent = new Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+                    );
+
+                    intent.setData(
+                        Uri.parse("package:" + packageName)
+                    );
+
+                    startActivity(intent);
+
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void uninstallApp(String packageName) {
+
+            runOnUiThread(() -> {
+
+                try {
+
+                    Intent intent = new Intent(
+                        Intent.ACTION_DELETE
+                    );
+
+                    intent.setData(
+                        Uri.parse("package:" + packageName)
+                    );
+
+                    startActivity(intent);
+
+                } catch (Exception ignored) {}
+            });
+        }
+
+        // FONDO DE PANTALLA
+        @JavascriptInterface
+        public void chooseWallpaper() {
+
+            runOnUiThread(() -> {
+
+                Intent intent = new Intent(
+                    Intent.ACTION_OPEN_DOCUMENT
+                );
+
+                intent.setType("image/*");
+
+                intent.addCategory(
+                    Intent.CATEGORY_OPENABLE
+                );
+
+                startActivityForResult(
+                    intent,
+                    REQUEST_WALLPAPER
+                );
+            });
+        }
+
+        @JavascriptInterface
+        public String getWallpaper() {
+
+            if (!wallpaperFile.exists()) {
+                return "";
+            }
+
+            return Uri.fromFile(wallpaperFile).toString();
+        }
+
+        @JavascriptInterface
+        public void resetWallpaper() {
+
+            runOnUiThread(() -> {
+
+                if (wallpaperFile.exists()) {
+                    wallpaperFile.delete();
+                }
+
+                runJS(
+                    "window.resetWallpaper && window.resetWallpaper()"
+                );
+            });
+        }
+
+        // PICTURE IN PICTURE
+        @JavascriptInterface
+        public boolean supportsPiP() {
+
+            return Build.VERSION.SDK_INT >= 26
+                && getPackageManager().hasSystemFeature(
+                    PackageManager.FEATURE_PICTURE_IN_PICTURE
+                );
+        }
+
+        @JavascriptInterface
+        public void enterPiP() {
+
+            runOnUiThread(() -> {
+
+                if (!supportsPiP()) {
+
+                    runJS(
+                        "window.onNativePiPError && window.onNativePiPError()"
+                    );
+
+                    return;
+                }
+
+                try {
+
+                    PictureInPictureParams params =
+                        new PictureInPictureParams.Builder()
+                            .setAspectRatio(
+                                new Rational(16, 9)
+                            )
+                            .build();
+
+                    enterPictureInPictureMode(params);
+
+                } catch (Exception e) {
+
+                    runJS(
+                        "window.onNativePiPError && window.onNativePiPError()"
+                    );
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void refreshApps() {
+            runOnUiThread(
+                () -> refreshApplicationList()
+            );
+        }
+    }
+
+    // TIPO DE APLICACION
+    private boolean isLauncher() {
+
+        return "mobile".equals(BuildConfig.APP_TYPE)
+            || "tv".equals(BuildConfig.APP_TYPE);
+    }
+
+    // CAMBIO DE FONDO
+    @Override
+    protected void onActivityResult(
+        int requestCode,
+        int resultCode,
+        Intent data
+    ) {
+
+        super.onActivityResult(
+            requestCode,
+            resultCode,
+            data
+        );
+
+        if (requestCode != REQUEST_WALLPAPER
+            || resultCode != RESULT_OK
+            || data == null) {
+            return;
+        }
+
+        Uri uri = data.getData();
+
+        if (uri == null) return;
+
+        try (InputStream input =
+                 getContentResolver().openInputStream(uri);
+             FileOutputStream output =
+                 new FileOutputStream(wallpaperFile)) {
+
+            byte[] buffer = new byte[8192];
+            int length;
+
+            while ((length = input.read(buffer)) != -1) {
+                output.write(buffer, 0, length);
+            }
+
+            runJS(
+                "window.applyWallpaper && window.applyWallpaper("
+                + JSONObject.quote(
+                    Uri.fromFile(wallpaperFile).toString()
+                )
+                + ")"
+            );
+
+        } catch (Exception ignored) {}
+    }
+
+    // ACTUALIZAR APLICACIONES
+    private void registerPackageReceiver() {
+
+        packageReceiver = new BroadcastReceiver() {
+
+            @Override
+            public void onReceive(
+                Context context,
+                Intent intent
+            ) {
+                refreshApplicationList();
+            }
+        };
+
+        IntentFilter filter = new IntentFilter();
+
+        filter.addAction(Intent.ACTION_PACKAGE_ADDED);
+        filter.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        filter.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        filter.addDataScheme("package");
+
+        try {
+
+            if (Build.VERSION.SDK_INT >= 33) {
+
+                registerReceiver(
+                    packageReceiver,
+                    filter,
+                    Context.RECEIVER_EXPORTED
+                );
+
+            } else {
+
+                registerReceiver(
+                    packageReceiver,
+                    filter
+                );
+            }
+
+            receiverRegistered = true;
+
+        } catch (Exception ignored) {}
+    }
+
+    private void refreshApplicationList() {
+
+        if (webView == null) return;
+
+        runJS(
+            "window.refreshApps && window.refreshApps()"
+        );
+    }
+
+    // EJECUTAR JAVASCRIPT
+    private void runJS(String script) {
+
+        if (webView == null) return;
+
+        runOnUiThread(() ->
+            webView.evaluateJavascript(script, null)
+        );
+    }
+
+    // PICTURE IN PICTURE
+    @Override
+    public void onPictureInPictureModeChanged(
+        boolean isInPictureInPictureMode,
+        android.content.res.Configuration configuration
+    ) {
+
+        super.onPictureInPictureModeChanged(
+            isInPictureInPictureMode,
+            configuration
+        );
+
+        runJS(
+            "window.onNativePiPChanged && window.onNativePiPChanged("
+            + isInPictureInPictureMode
+            + ")"
+        );
+    }
+
+    // TECLADO Y CONTROL REMOTO
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+
+        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+
+            String key = null;
+
+            switch (event.getKeyCode()) {
+
+                case KeyEvent.KEYCODE_DPAD_UP:
+                    key = "ArrowUp";
+                    break;
+
+                case KeyEvent.KEYCODE_DPAD_DOWN:
+                    key = "ArrowDown";
+                    break;
+
+                case KeyEvent.KEYCODE_DPAD_LEFT:
+                    key = "ArrowLeft";
+                    break;
+
+                case KeyEvent.KEYCODE_DPAD_RIGHT:
+                    key = "ArrowRight";
+                    break;
+
+                case KeyEvent.KEYCODE_DPAD_CENTER:
+                case KeyEvent.KEYCODE_ENTER:
+                    key = "Enter";
+                    break;
+
+                case KeyEvent.KEYCODE_BACK:
+                    key = "Escape";
+                    break;
+            }
+
+            if (key != null) {
+
+                runJS(
+                    "window.dispatchEvent(new KeyboardEvent('keydown',{key:"
+                    + JSONObject.quote(key)
+                    + ",bubbles:true}))"
+                );
+
+                if (event.getKeyCode() != KeyEvent.KEYCODE_BACK) {
+                    return true;
+                }
+            }
+        }
+
+        return super.dispatchKeyEvent(event);
+    }
+
+    // VOLVER
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+
+        if (customView != null) {
+            hideCustomView();
+            return;
+        }
+
+        if (webView != null) {
+
+            runJS(
+                "window.onNativeBack && window.onNativeBack()"
+            );
+        }
+
+        super.onBackPressed();
+    }
+
+    // REGRESAR DE OTRAS APLICACIONES
+    @Override
+    protected void onResume() {
+
+        super.onResume();
+
+        refreshApplicationList();
+    }
+
+    // LIBERAR RECURSOS
+    @Override
+    protected void onDestroy() {
+
+        if (receiverRegistered && packageReceiver != null) {
+
+            try {
+                unregisterReceiver(packageReceiver);
+            } catch (Exception ignored) {}
+        }
+
+        if (webView != null) {
+
+            webView.removeJavascriptInterface("Android");
+
+            webView.stopLoading();
+            webView.loadUrl("about:blank");
+
+            webView.clearHistory();
+            webView.clearCache(false);
+
+            webView.removeAllViews();
+            webView.destroy();
+
+            webView = null;
+        }
+
+        super.onDestroy();
+    }
+}

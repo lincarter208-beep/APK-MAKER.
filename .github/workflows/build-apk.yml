@@ -13,9 +13,14 @@ on:
         required: true
         type: string
       package_name:
-        description: "Identificador, por ejemplo com.ejemplo.app"
+        description: "Identificador de la aplicación"
         required: true
         type: string
+      icon_base64:
+        description: "Icono personalizado en PNG (opcional)"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -43,6 +48,26 @@ jobs:
         env:
           SITE_URL: ${{ inputs.site_url }}
           PACKAGE_NAME: ${{ inputs.package_name }}
+
+      - name: Preparar icono personalizado
+        shell: bash
+        env:
+          ICON_BASE64: ${{ inputs.icon_base64 }}
+        run: |
+          if [ -n "$ICON_BASE64" ]; then
+            mkdir -p app/src/main/res/drawable
+            printf '%s' "$ICON_BASE64" | base64 --decode > app/src/main/res/drawable/ic_launcher.png
+            python - <<'PY'
+          import struct
+          p = "app/src/main/res/drawable/ic_launcher.png"
+          with open(p, "rb") as f:
+              if f.read(8) != b"\x89PNG\r\n\x1a\n":
+                  raise SystemExit("El icono recibido no es un PNG válido.")
+          print("Icono personalizado preparado.")
+          PY
+          else
+            echo "Se conservará el icono predeterminado."
+          fi
 
       - name: Configurar Java
         uses: actions/setup-java@v4

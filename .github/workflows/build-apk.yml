@@ -35,7 +35,7 @@ jobs:
           import os, re
           u=os.environ["SITE_URL"]
           p=os.environ["PACKAGE_NAME"]
-          if not u.startswith("https://."):
+          if not u.startswith("https://"):
               raise SystemExit("La URL debe comenzar con https://")
           if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+", p):
               raise SystemExit("Nombre de paquete no válido")

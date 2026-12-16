@@ -96,13 +96,10 @@ jobs:
               exit 1
             fi
 
-            printf '%s' "$LAUNCHER_HTML" \
-              > app/src/main/assets/launcher/index.html
+            printf '%s' "$LAUNCHER_HTML" > app/src/main/assets/launcher/index.html
 
             if [ -n "$BACKGROUND_BASE64" ]; then
-              printf '%s' "$BACKGROUND_BASE64" \
-                | base64 --decode \
-                > app/src/main/assets/launcher/background.png
+              printf '%s' "$BACKGROUND_BASE64" | base64 --decode > app/src/main/assets/launcher/background.png
 
               python - <<'PY'
           p = "app/src/main/assets/launcher/background.png"
@@ -123,9 +120,7 @@ jobs:
           if [ -n "$ICON_BASE64" ]; then
             mkdir -p app/src/main/res/drawable
 
-            printf '%s' "$ICON_BASE64" \
-              | base64 --decode \
-              > app/src/main/res/drawable/ic_launcher.png
+            printf '%s' "$ICON_BASE64" | base64 --decode > app/src/main/res/drawable/ic_launcher.png
 
             python - <<'PY'
           p = "app/src/main/res/drawable/ic_launcher.png"
@@ -148,6 +143,23 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+
+      - name: Validar AndroidManifest.xml
+        shell: bash
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          path = "app/src/main/AndroidManifest.xml"
+
+          try:
+              ET.parse(path)
+              print("AndroidManifest.xml: XML válido.")
+          except ET.ParseError as e:
+              print("ERROR EN ANDROIDMANIFEST.XML:")
+              print(e)
+              raise SystemExit(1)
+          PY
 
       - name: Compilar APK
         run: |

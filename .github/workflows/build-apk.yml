@@ -32,20 +32,20 @@ on:
           - html
         default: url
 
-      icon_base64:
-        description: "Icono en Base64"
+      launcher_path:
+        description: "Ruta del HTML guardado"
         required: false
         type: string
         default: ""
 
-      launcher_html:
-        description: "Código HTML de la aplicación o launcher"
+      icon_path:
+        description: "Ruta del icono guardado"
         required: false
         type: string
         default: ""
 
-      background_base64:
-        description: "Fondo en Base64"
+      background_path:
+        description: "Ruta del fondo guardado"
         required: false
         type: string
         default: ""
@@ -73,41 +73,42 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Preparar archivos de la aplicación e icono
+      - name: Recuperar archivos del proyecto
         env:
           APP_TYPE: ${{ inputs.app_type }}
-          LAUNCHER_HTML: ${{ inputs.launcher_html }}
-          ICON_BASE64: ${{ inputs.icon_base64 }}
-          BACKGROUND_BASE64: ${{ inputs.background_base64 }}
+          LAUNCHER_PATH: ${{ inputs.launcher_path }}
+          ICON_PATH: ${{ inputs.icon_path }}
+          BACKGROUND_PATH: ${{ inputs.background_path }}
         run: |
           python3 - <<'PY'
           import os
-          import base64
           import struct
           import zlib
           from pathlib import Path
 
-          app_type = os.environ.get("APP_TYPE", "url")
-          html = os.environ.get("LAUNCHER_HTML", "")
-          icon_base64 = os.environ.get("ICON_BASE64", "").strip()
-          background_base64 = os.environ.get("BACKGROUND_BASE64", "").strip()
+          app_type = os.environ["APP_TYPE"]
 
-          if app_type not in ("url", "mobile", "tv", "html"):
-              raise SystemExit("Tipo de aplicación no válido.")
+          def recuperar(ruta):
+              if not ruta:
+                  return None
 
-          # --------------------------------
-          # CREAR ICONO PREDETERMINADO PNG
-          # --------------------------------
+              ruta = Path(ruta)
 
-          def crear_icono_predeterminado():
-              width = 192
-              height = 192
+              if ".." in ruta.parts or not str(ruta).startswith("apk-maker-builds/"):
+                  raise SystemExit("Ruta de archivo no permitida.")
 
+              if not ruta.is_file():
+                  raise SystemExit(f"No se encontró el archivo: {ruta}")
+
+              print("Archivo recuperado:", ruta)
+              return ruta.read_bytes()
+
+          def icono_predeterminado():
+              width = height = 192
               raw = b""
 
               for y in range(height):
                   raw += b"\x00"
-
                   for x in range(width):
                       raw += bytes((237, 38, 56, 255))
 
@@ -127,35 +128,16 @@ jobs:
               )
               png += chunk(b"IDAT", zlib.compress(raw))
               png += chunk(b"IEND", b"")
-
               return png
 
-          # --------------------------------
-          # PREPARAR ICONO DE ANDROID
-          # --------------------------------
+          icon_data = recuperar(os.environ.get("ICON_PATH", ""))
 
-          if icon_base64:
-              if "," in icon_base64 and icon_base64.startswith("data:"):
-                  icon_base64 = icon_base64.split(",", 1)[1]
+          if icon_data is None:
+              icon_data = icono_predeterminado()
 
-              try:
-                  icon_data = base64.b64decode(
-                      icon_base64,
-                      validate=True
-                  )
-              except Exception:
-                  raise SystemExit("El icono recibido no es un Base64 válido.")
+          if not icon_data.startswith(b"\x89PNG\r\n\x1a\n"):
+              raise SystemExit("El icono no es un PNG válido.")
 
-              if not icon_data.startswith(b"\x89PNG\r\n\x1a\n"):
-                  raise SystemExit("El icono recibido no es un PNG válido.")
-
-              print("Icono personalizado recibido correctamente.")
-
-          else:
-              icon_data = crear_icono_predeterminado()
-              print("Se utilizará el icono predeterminado.")
-
-          # Android utiliza estos directorios para diferentes densidades.
           densities = [
               "mipmap-mdpi",
               "mipmap-hdpi",
@@ -167,22 +149,18 @@ jobs:
           for density in densities:
               folder = Path("app/src/main/res") / density
               folder.mkdir(parents=True, exist_ok=True)
-
               (folder / "ic_launcher.png").write_bytes(icon_data)
               (folder / "ic_launcher_round.png").write_bytes(icon_data)
 
-          print("Iconos Android preparados en todas las densidades.")
+          print("Icono Android preparado.")
 
-          # --------------------------------
-          # PREPARAR HTML
-          # --------------------------------
+          if app_type != "url":
+              html_data = recuperar(
+                  os.environ.get("LAUNCHER_PATH", "")
+              )
 
-          if app_type == "url":
-              print("Aplicación desde URL: no necesita HTML local.")
-
-          else:
-              if not html.strip():
-                  raise SystemExit("No se recibió el código HTML.")
+              if not html_data:
+                  raise SystemExit("No se encontró el HTML del proyecto.")
 
               if app_type in ("mobile", "tv"):
                   destination = Path(
@@ -193,50 +171,28 @@ jobs:
                       "app/src/main/assets/html/index.html"
                   )
 
-              destination.parent.mkdir(
-                  parents=True,
-                  exist_ok=True
-              )
-
-              destination.write_text(
-                  html,
-                  encoding="utf-8"
-              )
+              destination.parent.mkdir(parents=True, exist_ok=True)
+              destination.write_bytes(html_data)
 
               print("HTML preparado:", destination)
 
-          # --------------------------------
-          # PREPARAR FONDO PERSONALIZADO
-          # --------------------------------
+          if app_type in ("mobile", "tv"):
+              background_data = recuperar(
+                  os.environ.get("BACKGROUND_PATH", "")
+              )
 
-          if background_base64 and app_type in ("mobile", "tv"):
+              if background_data:
+                  if not background_data.startswith(b"\x89PNG\r\n\x1a\n"):
+                      raise SystemExit("El fondo no es un PNG válido.")
 
-              if "," in background_base64 and background_base64.startswith("data:"):
-                  background_base64 = background_base64.split(",", 1)[1]
-
-              try:
-                  background_data = base64.b64decode(
-                      background_base64,
-                      validate=True
+                  destination = Path(
+                      "app/src/main/assets/launcher/background.png"
                   )
-              except Exception:
-                  raise SystemExit("El fondo recibido no es un Base64 válido.")
 
-              if not background_data.startswith(b"\x89PNG\r\n\x1a\n"):
-                  raise SystemExit("El fondo recibido no es un PNG válido.")
+                  destination.parent.mkdir(parents=True, exist_ok=True)
+                  destination.write_bytes(background_data)
 
-              background_path = Path(
-                  "app/src/main/assets/launcher/background.png"
-              )
-
-              background_path.parent.mkdir(
-                  parents=True,
-                  exist_ok=True
-              )
-
-              background_path.write_bytes(background_data)
-
-              print("Fondo personalizado preparado.")
+                  print("Fondo personalizado preparado.")
 
           PY
 

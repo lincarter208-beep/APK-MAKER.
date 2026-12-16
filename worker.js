@@ -59,7 +59,7 @@ export default {
       }
 
       const githubResponse = await fetch(
-        "https://api.github.com/repos/lincarter208-beep/APK-MAKER/actions/workflows/build-apk.yml/dispatches",
+        "https://api.github.com/repos/lincarter208-beep/APK-MAKER./actions/workflows/build-apk.yml/dispatches",
         {
           method: "POST",
           headers: {

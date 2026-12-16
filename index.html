@@ -133,6 +133,63 @@ label{font-size:13px;color:var(--muted)}
 }
 .dot.online{background:#39d77b}
 .dot.offline{background:#ed2638}
+.icon-picker{
+  background:#090f1b;
+  border:1px solid var(--line);
+  border-radius:12px;
+  padding:15px;
+  margin:8px 0 18px;
+}
+.icon-preview-area{
+  display:flex;
+  align-items:center;
+  gap:15px;
+  margin-top:12px;
+}
+.icon-preview{
+  width:76px;
+  height:76px;
+  border-radius:17px;
+  border:1px solid var(--line);
+  background:#172536;
+  object-fit:cover;
+  display:none;
+}
+.icon-placeholder{
+  width:76px;
+  height:76px;
+  border-radius:17px;
+  background:#172536;
+  border:1px solid var(--line);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:30px;
+}
+.icon-info{
+  flex:1;
+  min-width:0;
+}
+.icon-info strong{
+  display:block;
+  font-size:13px;
+  margin-bottom:5px;
+}
+.icon-info small{
+  display:block;
+  line-height:1.4;
+  overflow-wrap:anywhere;
+}
+.icon-actions{
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap;
+  margin-top:12px;
+}
+.icon-actions button{
+  font-size:12px;
+  padding:10px 12px;
+}
 footer{
   text-align:center;
   color:var(--muted);
@@ -222,6 +279,55 @@ small{color:var(--muted)}
 
     <label>Identificador Android</label>
     <input id="urlPackage" placeholder="com.ejemplo.app">
+
+    <label>Icono de la aplicación</label>
+
+    <div class="icon-picker">
+
+      <input
+        id="iconFile"
+        type="file"
+        accept="image/*"
+        hidden
+        onchange="seleccionarIcono(event)"
+      >
+
+      <div class="icon-preview-area">
+
+        <div class="icon-placeholder" id="iconPlaceholder">📱</div>
+
+        <img
+          id="iconPreview"
+          class="icon-preview"
+          alt="Vista previa del icono"
+        >
+
+        <div class="icon-info">
+          <strong id="iconTitle">Icono predeterminado</strong>
+          <small id="iconDescription">
+            Podés seleccionar una imagen de la galería de tu teléfono.
+          </small>
+        </div>
+
+      </div>
+
+      <div class="icon-actions">
+        <button type="button" onclick="document.getElementById('iconFile').click()">
+          Seleccionar imagen
+        </button>
+
+        <button
+          type="button"
+          class="secondary"
+          id="removeIconButton"
+          onclick="quitarIcono()"
+          disabled
+        >
+          Quitar imagen
+        </button>
+      </div>
+
+    </div>
 
     <button id="urlButton" onclick="preparar('url')">
       Preparar proyecto
@@ -323,15 +429,150 @@ small{color:var(--muted)}
 
 const API_URL = "https://apk-maker.lincarter208.workers.dev";
 
+/* ICONO PERSONALIZADO */
+
+let iconBase64 = "";
+let iconObjectUrl = "";
+
+async function seleccionarIcono(event){
+
+  const file = event.target.files[0];
+
+  if(!file) return;
+
+  if(!file.type.startsWith("image/")){
+    alert("Seleccioná un archivo de imagen.");
+    event.target.value = "";
+    return;
+  }
+
+  if(file.size > 15 * 1024 * 1024){
+    alert("La imagen es demasiado grande. Seleccioná una imagen de menos de 15 MB.");
+    event.target.value = "";
+    return;
+  }
+
+  try{
+
+    const image = new Image();
+    const temporaryUrl = URL.createObjectURL(file);
+
+    image.src = temporaryUrl;
+
+    await new Promise((resolve,reject)=>{
+      image.onload = resolve;
+      image.onerror = reject;
+    });
+
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d");
+
+    let finalBase64 = "";
+    const sizes = [256,192,160,128,96];
+
+    for(const size of sizes){
+
+      canvas.width = size;
+      canvas.height = size;
+
+      context.clearRect(0,0,size,size);
+
+      const scale = Math.min(
+        size / image.width,
+        size / image.height
+      );
+
+      const width = image.width * scale;
+      const height = image.height * scale;
+
+      const x = (size - width) / 2;
+      const y = (size - height) / 2;
+
+      context.drawImage(image,x,y,width,height);
+
+      const png = canvas.toDataURL("image/png");
+      const base64 = png.split(",")[1];
+
+      if(base64.length <= 45000){
+        finalBase64 = base64;
+        break;
+      }
+
+    }
+
+    URL.revokeObjectURL(temporaryUrl);
+
+    if(!finalBase64){
+      throw new Error("La imagen no se pudo reducir lo suficiente. Probá con otra imagen.");
+    }
+
+    iconBase64 = finalBase64;
+
+    if(iconObjectUrl){
+      URL.revokeObjectURL(iconObjectUrl);
+    }
+
+    iconObjectUrl = URL.createObjectURL(file);
+
+    const preview = document.getElementById("iconPreview");
+    const placeholder = document.getElementById("iconPlaceholder");
+
+    preview.src = iconObjectUrl;
+    preview.style.display = "block";
+    placeholder.style.display = "none";
+
+    document.getElementById("iconTitle").textContent = file.name;
+    document.getElementById("iconDescription").textContent =
+      "Imagen seleccionada y preparada para el APK.";
+
+    document.getElementById("removeIconButton").disabled = false;
+
+  }catch(error){
+
+    iconBase64 = "";
+
+    alert(error.message || "No se pudo procesar la imagen.");
+
+    event.target.value = "";
+
+  }
+
+}
+
+function quitarIcono(){
+
+  iconBase64 = "";
+
+  if(iconObjectUrl){
+    URL.revokeObjectURL(iconObjectUrl);
+    iconObjectUrl = "";
+  }
+
+  const preview = document.getElementById("iconPreview");
+  preview.removeAttribute("src");
+  preview.style.display = "none";
+
+  document.getElementById("iconPlaceholder").style.display = "flex";
+  document.getElementById("iconTitle").textContent = "Icono predeterminado";
+  document.getElementById("iconDescription").textContent =
+    "Se utilizará el icono predeterminado del proyecto.";
+
+  document.getElementById("removeIconButton").disabled = true;
+  document.getElementById("iconFile").value = "";
+
+}
+
 /* NAVEGACIÓN */
 
 function abrir(id){
+
   document.querySelectorAll('main section').forEach(section=>{
     section.classList.add('hidden');
   });
 
   document.getElementById(id).classList.remove('hidden');
   window.scrollTo(0,0);
+
 }
 
 function volver(){
@@ -366,6 +607,7 @@ async function comprobarServidor(){
     text.textContent = 'No se pudo conectar con el servidor.';
 
   }
+
 }
 
 /* VALIDACIÓN */
@@ -402,15 +644,24 @@ async function preparar(tipo){
     }
 
     try{
+
       const parsed = new URL(data.url);
-      if(parsed.protocol !== 'https:' && parsed.protocol !== 'http:'){
+
+      if(parsed.protocol !== 'https:'){
         throw new Error();
       }
+
     }catch{
-      mostrarError(status,'Ingresá una dirección web válida.');
+
+      mostrarError(status,'Ingresá una dirección HTTPS válida. Ejemplo: https://ejemplo.com');
       button.disabled = false;
       return;
+
     }
+
+    /* ENVIAR ICONO PERSONALIZADO */
+
+    data.icon_base64 = iconBase64 || "";
 
   }
 
@@ -460,15 +711,18 @@ async function preparar(tipo){
 
     const result = await response.json();
 
-    if(result.success){
+    if(response.ok && result.success){
 
       status.className = 'status ok';
       status.textContent = result.message;
 
     }else{
 
-      status.className = 'status warning';
-      status.textContent = result.message || 'La solicitud fue recibida, pero falta conectar el compilador.';
+      status.className = 'status error';
+      status.textContent =
+        result.error ||
+        result.message ||
+        'No se pudo iniciar la compilación.';
 
     }
 
@@ -483,8 +737,10 @@ async function preparar(tipo){
 }
 
 function mostrarError(element,message){
+
   element.className = 'status error';
   element.textContent = message;
+
 }
 
 /* EDITOR DE CÓDIGOS */
@@ -532,8 +788,10 @@ function descargarCodigo(){
 /* RECUPERAR BORRADOR */
 
 try{
+
   document.getElementById('code').value =
     localStorage.getItem('apkMakerDraft') || '';
+
 }catch(error){}
 
 /* INICIAR */

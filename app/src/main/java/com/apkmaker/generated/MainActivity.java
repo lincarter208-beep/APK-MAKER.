@@ -5,335 +5,318 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
-import android.view.Gravity;
+import android.content.pm.ApplicationInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import android.net.Uri;
+import android.view.KeyEvent;
 import android.view.View;
-import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
-import android.webkit.WebResourceRequest;
-import android.widget.TextClock;
-import android.widget.TextView;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.GridLayout;
+import android.webkit.JavascriptInterface;
+import android.widget.Toast;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+
+import android.util.Base64;
 
 public class MainActivity extends Activity {
 
     private WebView webView;
-    private LinearLayout launcherRoot;
-    private GridLayout appGrid;
-
-    private final int BG = Color.rgb(8, 10, 16);
-    private final int PANEL = Color.rgb(17, 23, 34);
-    private final int RED = Color.rgb(237, 38, 56);
-    private final int WHITE = Color.WHITE;
-    private final int GRAY = Color.rgb(170, 180, 195);
-
-    private boolean esLauncher() {
-        return "launcher".equalsIgnoreCase(BuildConfig.APP_TYPE);
-    }
+    private boolean launcher;
+    private boolean tvMode;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        if (esLauncher()) {
-            mostrarLauncher();
+        String type = BuildConfig.APP_TYPE;
+
+        launcher = "mobile".equalsIgnoreCase(type)
+                || "tv".equalsIgnoreCase(type);
+
+        tvMode = "tv".equalsIgnoreCase(type);
+
+        if (launcher) {
+            abrirLauncher();
         } else {
-            mostrarWebView();
+            abrirWeb();
         }
     }
 
-    // =====================================
-    // APLICACIÓN NORMAL DESDE UNA URL
-    // =====================================
-
-    private void mostrarWebView() {
-        activarPantallaCompleta();
-
+    private void prepararWebView() {
         webView = new WebView(this);
-        setContentView(webView);
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        settings.setLoadsImagesAutomatically(true);
-        settings.setMediaPlaybackRequiresUserGesture(false);
-        settings.setAllowFileAccess(false);
-        settings.setAllowContentAccess(false);
+        settings.setAllowFileAccess(true);
+        settings.setAllowContentAccess(true);
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
+
+        webView.setBackgroundColor(android.graphics.Color.BLACK);
+        webView.setFocusable(true);
+        webView.setFocusableInTouchMode(true);
+
+        webView.setWebChromeClient(new WebChromeClient());
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(
                     WebView view,
-                    WebResourceRequest request) {
-                return false;
+                    String url
+            ) {
+                if (launcher && url.startsWith("file:///android_asset/")) {
+                    return false;
+                }
+
+                if (!launcher && (
+                        url.startsWith("https://") ||
+                        url.startsWith("http://")
+                )) {
+                    return false;
+                }
+
+                try {
+                    Intent intent = new Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse(url)
+                    );
+                    startActivity(intent);
+                } catch (Exception e) {
+                    Toast.makeText(
+                            MainActivity.this,
+                            "No se pudo abrir el enlace.",
+                            Toast.LENGTH_SHORT
+                    ).show();
+                }
+
+                return true;
             }
         });
 
-        webView.setWebChromeClient(new WebChromeClient());
+        if (launcher) {
+            webView.addJavascriptInterface(
+                    new LauncherBridge(),
+                    "Android"
+            );
+        }
+
+        setContentView(webView);
+    }
+
+    private void abrirWeb() {
+        prepararWebView();
         webView.loadUrl(BuildConfig.START_URL);
     }
 
-    private void activarPantallaCompleta() {
-        getWindow().getDecorView().setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            | View.SYSTEM_UI_FLAG_FULLSCREEN
-            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+    private void abrirLauncher() {
+        prepararWebView();
+        webView.loadUrl(
+                "file:///android_asset/launcher/index.html"
         );
     }
 
-    // =====================================
-    // LAUNCHER PARA TELÉFONOS
-    // =====================================
+    public class LauncherBridge {
 
-    private int dp(float valor) {
-        return (int) (valor * getResources().getDisplayMetrics().density);
-    }
+        @JavascriptInterface
+        public String getApps() {
+            JSONArray apps = new JSONArray();
 
-    private GradientDrawable fondo(int color, int radio) {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(color);
-        drawable.setCornerRadius(dp(radio));
-        return drawable;
-    }
+            PackageManager pm = getPackageManager();
 
-    private TextView texto(String contenido, int tamano, int color) {
-        TextView t = new TextView(this);
-        t.setText(contenido);
-        t.setTextSize(tamano);
-        t.setTextColor(color);
-        return t;
-    }
+            Set<String> agregadas = new HashSet<>();
 
-    private void mostrarLauncher() {
-        getWindow().getDecorView().setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-        );
+            Intent normal = new Intent(Intent.ACTION_MAIN);
+            normal.addCategory(Intent.CATEGORY_LAUNCHER);
 
-        launcherRoot = new LinearLayout(this);
-        launcherRoot.setOrientation(LinearLayout.VERTICAL);
-        launcherRoot.setBackgroundColor(BG);
-        launcherRoot.setPadding(dp(18), dp(30), dp(18), dp(12));
+            Intent tv = new Intent(Intent.ACTION_MAIN);
+            tv.addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
 
-        setContentView(launcherRoot);
+            agregarApps(pm, normal, apps, agregadas);
+            agregarApps(pm, tv, apps, agregadas);
 
-        // Encabezado
-        TextView marca = texto("HOME", 14, RED);
-        marca.setTypeface(null, Typeface.BOLD);
-        marca.setLetterSpacing(0.18f);
-
-        launcherRoot.addView(marca);
-
-        // Reloj
-        TextClock reloj = new TextClock(this);
-        reloj.setFormat12Hour("hh:mm");
-        reloj.setFormat24Hour("HH:mm");
-        reloj.setTextSize(54);
-        reloj.setTextColor(WHITE);
-        reloj.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        reloj.setPadding(0, dp(12), 0, 0);
-
-        launcherRoot.addView(reloj);
-
-        // Fecha
-        TextClock fecha = new TextClock(this);
-        fecha.setFormat12Hour("EEEE, d 'de' MMMM");
-        fecha.setFormat24Hour("EEEE, d 'de' MMMM");
-        fecha.setTextSize(15);
-        fecha.setTextColor(GRAY);
-
-        launcherRoot.addView(fecha);
-
-        // Separador
-        View separador = new View(this);
-        separador.setBackgroundColor(RED);
-        LinearLayout.LayoutParams sepParams =
-            new LinearLayout.LayoutParams(dp(48), dp(3));
-        sepParams.setMargins(0, dp(20), 0, dp(20));
-        launcherRoot.addView(separador, sepParams);
-
-        // Título de aplicaciones
-        TextView titulo = texto("MIS APLICACIONES", 15, WHITE);
-        titulo.setTypeface(null, Typeface.BOLD);
-        titulo.setPadding(0, 0, 0, dp(14));
-
-        launcherRoot.addView(titulo);
-
-        // Área desplazable
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(false);
-
-        launcherRoot.addView(scroll,
-            new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1
-            )
-        );
-
-        appGrid = new GridLayout(this);
-        appGrid.setColumnCount(4);
-        appGrid.setAlignmentMode(GridLayout.ALIGN_BOUNDS);
-
-        scroll.addView(appGrid);
-
-        cargarAplicaciones();
-    }
-
-    // =====================================
-    // LISTAR APLICACIONES INSTALADAS
-    // =====================================
-
-    private void cargarAplicaciones() {
-        if (appGrid == null) return;
-
-        appGrid.removeAllViews();
-
-        Intent intent = new Intent(Intent.ACTION_MAIN);
-        intent.addCategory(Intent.CATEGORY_LAUNCHER);
-
-        PackageManager pm = getPackageManager();
-
-        List<ResolveInfo> aplicaciones =
-            new ArrayList<>(pm.queryIntentActivities(intent, 0));
-
-        Collections.sort(aplicaciones, new Comparator<ResolveInfo>() {
-            @Override
-            public int compare(ResolveInfo a, ResolveInfo b) {
-                return a.loadLabel(pm).toString()
-                    .compareToIgnoreCase(b.loadLabel(pm).toString());
-            }
-        });
-
-        int contador = 0;
-
-        for (ResolveInfo info : aplicaciones) {
-            String paquete = info.activityInfo.packageName;
-
-            // No mostrar el propio launcher
-            if (paquete.equals(getPackageName())) {
-                continue;
-            }
-
-            agregarAplicacion(info);
-            contador++;
+            return apps.toString();
         }
 
-        if (contador == 0) {
-            TextView vacio = texto(
-                "No se encontraron aplicaciones.",
-                14,
-                GRAY
-            );
-            appGrid.addView(vacio);
+        private void agregarApps(
+                PackageManager pm,
+                Intent intent,
+                JSONArray apps,
+                Set<String> agregadas
+        ) {
+            List<android.content.pm.ResolveInfo> lista =
+                    pm.queryIntentActivities(intent, 0);
+
+            for (android.content.pm.ResolveInfo info : lista) {
+                try {
+                    String paquete = info.activityInfo.packageName;
+
+                    if (paquete.equals(getPackageName())) {
+                        continue;
+                    }
+
+                    if (agregadas.contains(paquete)) {
+                        continue;
+                    }
+
+                    agregadas.add(paquete);
+
+                    String nombre = info.loadLabel(pm).toString();
+
+                    Drawable drawable = info.loadIcon(pm);
+
+                    Bitmap bitmap = Bitmap.createBitmap(
+                            96,
+                            96,
+                            Bitmap.Config.ARGB_8888
+                    );
+
+                    Canvas canvas = new Canvas(bitmap);
+
+                    drawable.setBounds(0, 0, 96, 96);
+                    drawable.draw(canvas);
+
+                    ByteArrayOutputStream output =
+                            new ByteArrayOutputStream();
+
+                    bitmap.compress(
+                            Bitmap.CompressFormat.PNG,
+                            90,
+                            output
+                    );
+
+                    String icono = Base64.encodeToString(
+                            output.toByteArray(),
+                            Base64.NO_WRAP
+                    );
+
+                    JSONObject item = new JSONObject();
+
+                    item.put("name", nombre);
+                    item.put("package", paquete);
+                    item.put(
+                            "icon",
+                            "data:image/png;base64," + icono
+                    );
+
+                    apps.put(item);
+
+                    bitmap.recycle();
+
+                } catch (Exception ignored) {
+                }
+            }
         }
-    }
 
-    private void agregarAplicacion(ResolveInfo info) {
-
-        LinearLayout tarjeta = new LinearLayout(this);
-        tarjeta.setOrientation(LinearLayout.VERTICAL);
-        tarjeta.setGravity(Gravity.CENTER);
-        tarjeta.setPadding(dp(4), dp(12), dp(4), dp(12));
-        tarjeta.setBackground(fondo(PANEL, 16));
-
-        ImageView icono = new ImageView(this);
-        icono.setImageDrawable(info.loadIcon(getPackageManager()));
-        icono.setScaleType(ImageView.ScaleType.FIT_CENTER);
-
-        tarjeta.addView(icono,
-            new LinearLayout.LayoutParams(dp(52), dp(52))
-        );
-
-        TextView nombre = texto(
-            info.loadLabel(getPackageManager()).toString(),
-            11,
-            WHITE
-        );
-
-        nombre.setGravity(Gravity.CENTER);
-        nombre.setMaxLines(2);
-        nombre.setPadding(0, dp(8), 0, 0);
-
-        tarjeta.addView(nombre,
-            new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(34)
-            )
-        );
-
-        tarjeta.setOnClickListener(v -> {
+        @JavascriptInterface
+        public boolean openApp(String packageName) {
             try {
-                Intent abrir = new Intent();
-                abrir.setClassName(
-                    info.activityInfo.packageName,
-                    info.activityInfo.name
-                );
-                abrir.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(abrir);
+                if (packageName == null ||
+                        packageName.trim().isEmpty()) {
+                    return false;
+                }
+
+                Intent intent = getPackageManager()
+                        .getLaunchIntentForPackage(packageName);
+
+                if (intent == null) {
+                    intent = getPackageManager()
+                            .getLeanbackLaunchIntentForPackage(packageName);
+                }
+
+                if (intent == null) {
+                    return false;
+                }
+
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(intent);
+
+                return true;
+
             } catch (Exception e) {
-                // La aplicación ya no está disponible
+                return false;
             }
-        });
+        }
 
-        tarjeta.setOnLongClickListener(v -> {
-            Intent detalles = new Intent(
-                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
-            );
-            detalles.setData(
-                android.net.Uri.parse(
-                    "package:" + info.activityInfo.packageName
-                )
-            );
-            startActivity(detalles);
-            return true;
-        });
+        @JavascriptInterface
+        public String getAppName() {
+            return getApplicationInfo()
+                    .loadLabel(getPackageManager())
+                    .toString();
+        }
 
-        GridLayout.LayoutParams params =
-            new GridLayout.LayoutParams();
-
-        params.width = 0;
-        params.height = GridLayout.LayoutParams.WRAP_CONTENT;
-        params.columnSpec = GridLayout.spec(
-            GridLayout.UNDEFINED,
-            1f
-        );
-
-        params.setMargins(dp(4), dp(4), dp(4), dp(4));
-
-        appGrid.addView(tarjeta, params);
+        @JavascriptInterface
+        public boolean isTV() {
+            return tvMode;
+        }
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (launcher && webView != null) {
 
-        if (esLauncher() && appGrid != null) {
-            cargarAplicaciones();
-        } else if (!esLauncher()) {
-            activarPantallaCompleta();
+            String key = null;
+
+            switch (keyCode) {
+                case KeyEvent.KEYCODE_DPAD_UP:
+                    key = "ArrowUp";
+                    break;
+
+                case KeyEvent.KEYCODE_DPAD_DOWN:
+                    key = "ArrowDown";
+                    break;
+
+                case KeyEvent.KEYCODE_DPAD_LEFT:
+                    key = "ArrowLeft";
+                    break;
+
+                case KeyEvent.KEYCODE_DPAD_RIGHT:
+                    key = "ArrowRight";
+                    break;
+
+                case KeyEvent.KEYCODE_DPAD_CENTER:
+                case KeyEvent.KEYCODE_ENTER:
+                    key = "Enter";
+                    break;
+
+                case KeyEvent.KEYCODE_BACK:
+                    return true;
+            }
+
+            if (key != null) {
+                final String jsKey = key;
+
+                webView.post(() -> webView.evaluateJavascript(
+                        "document.dispatchEvent(new KeyboardEvent('keydown'," +
+                        "{key:'" + jsKey + "',bubbles:true}));",
+                        null
+                ));
+
+                return true;
+            }
         }
+
+        return super.onKeyDown(keyCode, event);
     }
 
     @Override
     public void onBackPressed() {
-        if (esLauncher()) {
-            // No cerrar el launcher al pulsar atrás.
+        if (launcher) {
             return;
         }
 
@@ -342,5 +325,15 @@ public class MainActivity extends Activity {
         } else {
             super.onBackPressed();
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (webView != null) {
+            webView.destroy();
+            webView = null;
+        }
+
+        super.onDestroy();
     }
 }
